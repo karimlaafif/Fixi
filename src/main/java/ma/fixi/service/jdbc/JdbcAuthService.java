@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.SQLIntegrityConstraintViolationException;
 import java.util.EnumSet;
 import java.util.Set;
 import java.util.UUID;
@@ -26,7 +27,8 @@ public class JdbcAuthService implements AuthService {
             throw new ServiceException("E-mail ou mot de passe incorrect.");
         }
 
-        String sqlUser = "SELECT id, full_name, client_type, email, phone, password_hash, account_status FROM user WHERE LOWER(email) = LOWER(?)";
+        String sqlUser = "SELECT id, full_name, client_type, email, phone, password_hash, account_status "
+                + "FROM user WHERE LOWER(email) = LOWER(?)";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sqlUser)) {
             ps.setString(1, email.trim());
@@ -67,20 +69,36 @@ public class JdbcAuthService implements AuthService {
 
     @Override
     public User register(RegistrationForm form) {
+        if (form == null) {
+            throw new ServiceException("Les données d'inscription sont obligatoires.");
+        }
+        if (form.fullName() == null || form.fullName().isBlank()) {
+            throw new ServiceException("Le nom complet est obligatoire.");
+        }
         if (form.email() == null || form.email().isBlank()) {
             throw new ServiceException("L'adresse e-mail est obligatoire.");
         }
         if (form.password() == null || form.password().isBlank()) {
             throw new ServiceException("Le mot de passe est obligatoire.");
         }
+        if (form.role() == null) {
+            throw new ServiceException("Le rôle du compte est obligatoire.");
+        }
 
-        ensureUniqueEmail(form.email().trim(), null);
+        String normalizedEmail = form.email().trim().toLowerCase();
+        String normalizedPhone = normalizePhone(form.phone());
+        String fullName = form.fullName().trim();
+
+        ensureUniqueEmail(normalizedEmail, null);
 
         String userId = UUID.randomUUID().toString();
         String hash = BCrypt.hashpw(form.password(), BCrypt.gensalt(10));
-        String clientTypeStr = (form.role() == Role.CLIENT && form.clientType() != null) ? form.clientType().name() : null;
+        String clientTypeStr = (form.role() == Role.CLIENT && form.clientType() != null)
+                ? form.clientType().name()
+                : null;
 
-        String insertUser = "INSERT INTO user (id, full_name, client_type, email, phone, password_hash, account_status) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')";
+        String insertUser = "INSERT INTO user (id, full_name, client_type, email, phone, password_hash, account_status) "
+                + "VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE')";
         String insertRole = "INSERT INTO user_role (user_id, role_code) VALUES (?, ?)";
 
         try (Connection c = DBConnection.getConnection()) {
@@ -88,10 +106,10 @@ public class JdbcAuthService implements AuthService {
             try {
                 try (PreparedStatement ps = c.prepareStatement(insertUser)) {
                     ps.setString(1, userId);
-                    ps.setString(2, form.fullName().trim());
+                    ps.setString(2, fullName);
                     ps.setString(3, clientTypeStr);
-                    ps.setString(4, form.email().trim().toLowerCase());
-                    ps.setString(5, form.phone());
+                    ps.setString(4, normalizedEmail);
+                    ps.setString(5, normalizedPhone);
                     ps.setString(6, hash);
                     ps.executeUpdate();
                 }
@@ -102,33 +120,32 @@ public class JdbcAuthService implements AuthService {
                     ps.executeUpdate();
                 }
 
-                // Si c'est un artisan, créer un profil artisan initial si la table existe
                 if (form.role() == Role.ARTISAN) {
-                    createInitialArtisanProfile(c, userId, form.fullName().trim());
+                    createInitialArtisanProfile(c, userId, fullName);
                 }
 
                 c.commit();
 
                 User user = new User();
                 user.setId(userId);
-                user.setFullName(form.fullName().trim());
-                user.setEmail(form.email().trim().toLowerCase());
-                user.setPhone(form.phone());
+                user.setFullName(fullName);
+                user.setEmail(normalizedEmail);
+                user.setPhone(normalizedPhone);
                 user.setClientType(form.role() == Role.CLIENT ? form.clientType() : null);
                 user.setRoles(EnumSet.of(form.role()));
                 user.setAccountStatus(AccountStatus.ACTIVE);
                 return user;
-            } catch (java.sql.SQLIntegrityConstraintViolationException e) {
-                c.rollback();
+            } catch (SQLIntegrityConstraintViolationException e) {
+                JdbcHelper.rollbackQuietly(c);
                 if (e.getMessage() != null && e.getMessage().toLowerCase().contains("phone")) {
                     throw new ServiceException("Ce numéro de téléphone est déjà utilisé.", e);
                 }
                 throw new ServiceException("Cet e-mail est déjà utilisé.", e);
             } catch (SQLException e) {
-                c.rollback();
+                JdbcHelper.rollbackQuietly(c);
                 throw new ServiceException("Impossible de créer le compte.", e);
             } finally {
-                c.setAutoCommit(true);
+                JdbcHelper.restoreAutoCommit(c);
             }
         } catch (SQLException e) {
             throw new ServiceException("Impossible d'accéder à la base de données.", e);
@@ -137,45 +154,66 @@ public class JdbcAuthService implements AuthService {
 
     @Override
     public User updateProfile(User user) {
+        if (user == null || user.getId() == null || user.getId().isBlank()) {
+            throw new ServiceException("Identifiant utilisateur manquant.");
+        }
         if (user.getEmail() == null || user.getEmail().isBlank()) {
             throw new ServiceException("L'adresse e-mail est obligatoire.");
         }
 
-        ensureUniqueEmail(user.getEmail().trim(), user.getId());
+        String normalizedEmail = user.getEmail().trim().toLowerCase();
+        String normalizedPhone = normalizePhone(user.getPhone());
+        String fullName = user.getFullName() == null ? "" : user.getFullName().trim();
+
+        ensureUniqueEmail(normalizedEmail, user.getId());
 
         String sql = "UPDATE user SET full_name = ?, email = ?, phone = ?, client_type = ? WHERE id = ?";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, user.getFullName() == null ? "" : user.getFullName().trim());
-            ps.setString(2, user.getEmail().trim().toLowerCase());
-            ps.setString(3, user.getPhone());
+            ps.setString(1, fullName);
+            ps.setString(2, normalizedEmail);
+            ps.setString(3, normalizedPhone);
             ps.setString(4, user.getClientType() == null ? null : user.getClientType().name());
             ps.setString(5, user.getId());
             if (ps.executeUpdate() == 0) {
                 throw new ServiceException("Ce compte n'existe plus.");
             }
+            user.setFullName(fullName);
+            user.setEmail(normalizedEmail);
+            user.setPhone(normalizedPhone);
             return user;
+        } catch (SQLIntegrityConstraintViolationException e) {
+            if (e.getMessage() != null && e.getMessage().toLowerCase().contains("phone")) {
+                throw new ServiceException("Ce numéro de téléphone est déjà utilisé par un autre compte.", e);
+            }
+            throw new ServiceException("Cet e-mail est déjà utilisé par un autre compte.", e);
         } catch (SQLException e) {
             throw new ServiceException("Impossible de mettre à jour le profil.", e);
         }
     }
 
+    private String normalizePhone(String phone) {
+        if (phone == null || phone.isBlank()) {
+            return null;
+        }
+        return phone.trim();
+    }
+
     private void ensureUniqueEmail(String email, String excludeUserId) {
-        String sql = "SELECT COUNT(*) FROM user WHERE LOWER(email) = LOWER(?)"
-                + (excludeUserId != null ? " AND id <> ?" : "");
+        String sql = "SELECT 1 FROM user WHERE LOWER(email) = LOWER(?)"
+                + (excludeUserId != null ? " AND id <> ?" : "") + " LIMIT 1";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, email.trim());
+            ps.setString(1, email);
             if (excludeUserId != null) {
                 ps.setString(2, excludeUserId);
             }
             try (ResultSet rs = ps.executeQuery()) {
-                if (rs.next() && rs.getInt(1) > 0) {
+                if (rs.next()) {
                     if (excludeUserId != null) {
                         throw new ServiceException("Cet e-mail est déjà utilisé par un autre compte.");
-                    } else {
-                        throw new ServiceException("Cet e-mail est déjà utilisé.");
                     }
+                    throw new ServiceException("Cet e-mail est déjà utilisé.");
                 }
             }
         } catch (SQLException e) {
@@ -197,22 +235,23 @@ public class JdbcAuthService implements AuthService {
         }
     }
 
-    private void createInitialArtisanProfile(Connection c, String userId, String displayName) {
+    private void createInitialArtisanProfile(Connection c, String userId, String displayName) throws SQLException {
         String findCity = "SELECT id FROM city WHERE is_active = TRUE ORDER BY name_fr LIMIT 1";
-        String insertProfile = "INSERT INTO artisan_profile (user_id, display_name, city_id, years_of_experience, verification_status, average_rating, review_count) VALUES (?, ?, ?, 0, 'PENDING', 0, 0)";
+        String insertProfile = "INSERT INTO artisan_profile "
+                + "(user_id, display_name, city_id, years_of_experience, verification_status, average_rating, review_count) "
+                + "VALUES (?, ?, ?, 0, 'PENDING', 0, 0)";
         try (PreparedStatement psCity = c.prepareStatement(findCity);
              ResultSet rsCity = psCity.executeQuery()) {
-            if (rsCity.next()) {
-                String cityId = rsCity.getString("id");
-                try (PreparedStatement psProfile = c.prepareStatement(insertProfile)) {
-                    psProfile.setString(1, userId);
-                    psProfile.setString(2, displayName);
-                    psProfile.setString(3, cityId);
-                    psProfile.executeUpdate();
-                }
+            if (!rsCity.next()) {
+                throw new ServiceException("Aucune ville active disponible pour créer le profil artisan.");
             }
-        } catch (SQLException ignored) {
-            // Si la table artisan_profile n'est pas encore utilisée ou contrainte non bloquante
+            String cityId = rsCity.getString("id");
+            try (PreparedStatement psProfile = c.prepareStatement(insertProfile)) {
+                psProfile.setString(1, userId);
+                psProfile.setString(2, displayName);
+                psProfile.setString(3, cityId);
+                psProfile.executeUpdate();
+            }
         }
     }
 }

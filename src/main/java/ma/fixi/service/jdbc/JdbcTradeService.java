@@ -30,21 +30,26 @@ public class JdbcTradeService implements TradeService {
 
     @Override
     public Trade create(Trade trade) {
-        if (trade.getNameFr() == null || trade.getNameFr().isBlank()) {
+        if (trade == null || trade.getNameFr() == null || trade.getNameFr().isBlank()) {
             throw new ServiceException("Le nom du métier est obligatoire.");
         }
-        ensureUniqueName(trade);
-        String id = (trade.getId() == null || trade.getId().isBlank()) ? UUID.randomUUID().toString() : trade.getId();
+        String nameFr = trade.getNameFr().trim();
         String nameAr = trade.getNameAr() == null ? "" : trade.getNameAr().trim();
+        String id = (trade.getId() == null || trade.getId().isBlank()) ? UUID.randomUUID().toString() : trade.getId();
+
+        ensureUniqueName(nameFr, null);
+
         String sql = "INSERT INTO trade (id, name_fr, name_ar, is_active) VALUES (?, ?, ?, ?)";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
             ps.setString(1, id);
-            ps.setString(2, trade.getNameFr().trim());
+            ps.setString(2, nameFr);
             ps.setString(3, nameAr);
             ps.setBoolean(4, trade.isActive());
             ps.executeUpdate();
-            return new Trade(id, trade.getNameFr().trim(), nameAr, trade.isActive());
+            return new Trade(id, nameFr, nameAr, trade.isActive());
+        } catch (SQLIntegrityConstraintViolationException e) {
+            throw new ServiceException("Un métier porte déjà ce nom.", e);
         } catch (SQLException e) {
             throw new ServiceException("Impossible d'enregistrer le métier.", e);
         }
@@ -52,21 +57,30 @@ public class JdbcTradeService implements TradeService {
 
     @Override
     public Trade update(Trade trade) {
+        if (trade == null || trade.getId() == null || trade.getId().isBlank()) {
+            throw new ServiceException("Identifiant du métier manquant.");
+        }
         if (trade.getNameFr() == null || trade.getNameFr().isBlank()) {
             throw new ServiceException("Le nom du métier est obligatoire.");
         }
-        ensureUniqueName(trade);
+        String nameFr = trade.getNameFr().trim();
+        String nameAr = trade.getNameAr() == null ? "" : trade.getNameAr().trim();
+
+        ensureUniqueName(nameFr, trade.getId());
+
         String sql = "UPDATE trade SET name_fr = ?, name_ar = ?, is_active = ? WHERE id = ?";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, trade.getNameFr().trim());
-            ps.setString(2, trade.getNameAr() == null ? "" : trade.getNameAr().trim());
+            ps.setString(1, nameFr);
+            ps.setString(2, nameAr);
             ps.setBoolean(3, trade.isActive());
             ps.setString(4, trade.getId());
             if (ps.executeUpdate() == 0) {
                 throw new ServiceException("Ce métier n'existe plus. Actualisez la liste.");
             }
-            return trade;
+            return new Trade(trade.getId(), nameFr, nameAr, trade.isActive());
+        } catch (SQLIntegrityConstraintViolationException e) {
+            throw new ServiceException("Un métier porte déjà ce nom.", e);
         } catch (SQLException e) {
             throw new ServiceException("Impossible de modifier le métier.", e);
         }
@@ -74,14 +88,17 @@ public class JdbcTradeService implements TradeService {
 
     @Override
     public void delete(String tradeId) {
-        // Vérification préalable d'utilisation
-        if (isTradeInUse(tradeId)) {
-            throw new ServiceException("Ce métier est utilisé par des artisans ou des demandes. Désactivez-le plutôt.");
+        if (tradeId == null || tradeId.isBlank()) {
+            throw new ServiceException("Identifiant du métier manquant.");
         }
-        try (Connection c = DBConnection.getConnection();
-             PreparedStatement ps = c.prepareStatement("DELETE FROM trade WHERE id = ?")) {
-            ps.setString(1, tradeId);
-            ps.executeUpdate();
+        try (Connection c = DBConnection.getConnection()) {
+            if (isTradeInUse(c, tradeId)) {
+                throw new ServiceException("Ce métier est utilisé par des artisans ou des demandes. Désactivez-le plutôt.");
+            }
+            try (PreparedStatement ps = c.prepareStatement("DELETE FROM trade WHERE id = ?")) {
+                ps.setString(1, tradeId);
+                ps.executeUpdate();
+            }
         } catch (SQLIntegrityConstraintViolationException e) {
             throw new ServiceException("Ce métier est utilisé par des artisans ou des demandes. Désactivez-le plutôt.", e);
         } catch (SQLException e) {
@@ -89,39 +106,29 @@ public class JdbcTradeService implements TradeService {
         }
     }
 
-    private boolean isTradeInUse(String tradeId) {
-        try (Connection c = DBConnection.getConnection()) {
-            try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM artisan_trade WHERE trade_id = ?")) {
-                ps.setString(1, tradeId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next() && rs.getInt(1) > 0) return true;
-                }
-            } catch (SQLException ignored) {
-                // Table artisan_trade potentiellement absente
+    private boolean isTradeInUse(Connection c, String tradeId) throws SQLException {
+        String sql = "SELECT EXISTS(SELECT 1 FROM artisan_trade WHERE trade_id = ?) "
+                + "OR EXISTS(SELECT 1 FROM service_request WHERE trade_id = ?)";
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            ps.setString(1, tradeId);
+            ps.setString(2, tradeId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() && rs.getBoolean(1);
             }
-            try (PreparedStatement ps = c.prepareStatement("SELECT COUNT(*) FROM service_request WHERE trade_id = ?")) {
-                ps.setString(1, tradeId);
-                try (ResultSet rs = ps.executeQuery()) {
-                    if (rs.next() && rs.getInt(1) > 0) return true;
-                }
-            } catch (SQLException ignored) {
-                // Table service_request potentiellement absente
-            }
-        } catch (SQLException e) {
-            throw new ServiceException("Impossible de vérifier l'utilisation du métier.", e);
         }
-        return false;
     }
 
-    private void ensureUniqueName(Trade trade) {
-        String sql = "SELECT COUNT(*) FROM trade WHERE LOWER(name_fr) = LOWER(?) AND id <> ?";
+    private void ensureUniqueName(String nameFr, String excludeId) {
+        String sql = "SELECT 1 FROM trade WHERE LOWER(name_fr) = LOWER(?)"
+                + (excludeId != null ? " AND id <> ?" : "") + " LIMIT 1";
         try (Connection c = DBConnection.getConnection();
              PreparedStatement ps = c.prepareStatement(sql)) {
-            ps.setString(1, trade.getNameFr().trim());
-            ps.setString(2, trade.getId() == null ? "" : trade.getId());
+            ps.setString(1, nameFr);
+            if (excludeId != null) {
+                ps.setString(2, excludeId);
+            }
             try (ResultSet rs = ps.executeQuery()) {
-                rs.next();
-                if (rs.getInt(1) > 0) {
+                if (rs.next()) {
                     throw new ServiceException("Un métier porte déjà ce nom.");
                 }
             }
