@@ -27,6 +27,7 @@ import ma.fixi.model.Urgency;
 import ma.fixi.service.RequestService;
 import ma.fixi.service.ServiceException;
 import ma.fixi.util.DBConnection;
+import ma.fixi.util.Validators;
 
 /** Gestion des demandes de service dans MySQL. */
 public class JdbcRequestService implements RequestService {
@@ -60,13 +61,21 @@ public class JdbcRequestService implements RequestService {
         if (form.city() == null || form.city().getId() == null) {
             throw new ServiceException("La ville est obligatoire.");
         }
-        if (form.budget() != null && form.budget().compareTo(BigDecimal.ZERO) <= 0) {
-            throw new ServiceException("Le budget doit être supérieur à zéro.");
+        if (form.budget() != null) {
+            if (form.budget().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new ServiceException("Le budget doit être supérieur à zéro.");
+            }
+            if (form.budget().compareTo(Validators.MAX_AMOUNT) > 0) {
+                throw new ServiceException("Le budget ne peut pas dépasser 9 999 999 999,99 MAD.");
+            }
         }
 
         String requestId = UUID.randomUUID().toString();
         LocalDateTime now = LocalDateTime.now();
         LocalDate preferredDate = form.preferredDate() != null ? form.preferredDate() : LocalDate.now();
+        if (preferredDate.isBefore(LocalDate.now())) {
+            throw new ServiceException("Choisissez une date à partir d'aujourd'hui.");
+        }
         Urgency urgency = form.urgency() != null ? form.urgency() : Urgency.NORMAL;
         String description = form.description() == null ? "" : form.description().trim();
 

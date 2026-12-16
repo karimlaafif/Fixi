@@ -162,6 +162,15 @@ class JdbcAuthIntegrationTest {
     }
 
     @Test
+    @DisplayName("inscription : un mot de passe trop court ou vide est refusé")
+    void weakPasswordRefused() {
+        assertThrows(ServiceException.class, () -> auth.register(new RegistrationForm(
+                "Faible", uniqueEmail("weak"), uniquePhone(), "abc", Role.CLIENT, ClientType.PARTICULIER)));
+        assertThrows(ServiceException.class, () -> auth.register(new RegistrationForm(
+                "Espaces", uniqueEmail("spaces"), uniquePhone(), "        ", Role.CLIENT, ClientType.PARTICULIER)));
+    }
+
+    @Test
     @DisplayName("profil : un compte supprimé → « Ce compte n'existe plus. »")
     void updateProfileOfDeletedAccount() {
         User ghost = new User("compte-fantome", "Fantôme", uniqueEmail("ghost"), Role.CLIENT);

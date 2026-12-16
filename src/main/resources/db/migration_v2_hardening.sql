@@ -26,8 +26,17 @@ BEGIN
     WHERE c.`request_id` IS NOT NULL AND sr.`id` IS NULL;
 
     -- -------------------------------------------------------------------------
-    -- 2. Add missing audit timestamps on artisan_profile
+    -- 2. Add missing audit timestamps on artisan_profile & OPERATOR role_code
     -- -------------------------------------------------------------------------
+    IF NOT EXISTS (
+        SELECT 1 FROM information_schema.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'user_role'
+          AND COLUMN_NAME = 'role_code' AND COLUMN_TYPE LIKE '%''OPERATOR''%'
+    ) THEN
+        ALTER TABLE `user_role`
+            MODIFY COLUMN `role_code` ENUM('CLIENT', 'ARTISAN', 'ADMINISTRATOR', 'OPERATOR', 'SUPPORT') NOT NULL;
+    END IF;
+
     IF NOT EXISTS (
         SELECT 1 FROM information_schema.COLUMNS
         WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'artisan_profile' AND COLUMN_NAME = 'created_at'

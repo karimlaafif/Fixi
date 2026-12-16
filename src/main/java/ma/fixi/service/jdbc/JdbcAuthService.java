@@ -16,6 +16,7 @@ import ma.fixi.model.User;
 import ma.fixi.service.AuthService;
 import ma.fixi.service.ServiceException;
 import ma.fixi.util.DBConnection;
+import ma.fixi.util.Validators;
 import org.mindrot.jbcrypt.BCrypt;
 
 /** Authentification et gestion de compte basées sur les tables MySQL {@code user} et {@code user_role}. */
@@ -78,8 +79,9 @@ public class JdbcAuthService implements AuthService {
         if (form.email() == null || form.email().isBlank()) {
             throw new ServiceException("L'adresse e-mail est obligatoire.");
         }
-        if (form.password() == null || form.password().isBlank()) {
-            throw new ServiceException("Le mot de passe est obligatoire.");
+        String passwordError = Validators.password(form.password());
+        if (passwordError != null) {
+            throw new ServiceException(passwordError);
         }
         if (form.role() == null) {
             throw new ServiceException("Le rôle du compte est obligatoire.");

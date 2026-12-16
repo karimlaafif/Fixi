@@ -106,9 +106,10 @@ class ValidatorsEdgeCasesTest {
     }
 
     @Test
-    @DisplayName("mot de passe : frontière à 7 / 8 caractères")
+    @DisplayName("mot de passe : frontière à 7 / 8 caractères et espaces seuls refusés")
     void passwordBoundary() {
         assertNotNull(Validators.password("1234567"));
+        assertNotNull(Validators.password("        "));
         assertNull(Validators.password("12345678"));
         assertTrue(Validators.password("1234567").contains(String.valueOf(Validators.MIN_PASSWORD_LENGTH)));
     }
@@ -135,9 +136,9 @@ class ValidatorsEdgeCasesTest {
     }
 
     @Test
-    @DisplayName("montant : saisies invalides renvoient null")
+    @DisplayName("montant : saisies invalides (y compris notation scientifique) renvoient null")
     void amountInvalidInputsReturnNull() {
-        String[] invalid = {"", "   ", "abc", "12abc", "1,5,0", "--5", "12.345", "1 2 3,456", "€500"};
+        String[] invalid = {"", "   ", "abc", "12abc", "1,5,0", "--5", "12.345", "1 2 3,456", "€500", "1e3"};
         for (String value : invalid) {
             assertNull(Validators.parseAmount(value), "devrait être refusé : " + value);
         }
@@ -145,15 +146,18 @@ class ValidatorsEdgeCasesTest {
     }
 
     @Test
-    @DisplayName("montant facultatif : vide accepté, zéro et négatif refusés avec le bon message")
+    @DisplayName("montant facultatif : vide accepté, zéro, négatif et dépassement DECIMAL(12,2) refusés")
     void optionalAmountMessages() {
         assertNull(Validators.optionalAmount(null));
         assertNull(Validators.optionalAmount("  "));
         assertNull(Validators.optionalAmount("0,01"));
+        assertNull(Validators.optionalAmount("9999999999.99"));
         assertEquals("Le montant doit être supérieur à 0.", Validators.optionalAmount("0"));
         assertEquals("Le montant doit être supérieur à 0.", Validators.optionalAmount("0,00"));
         assertEquals("Le montant doit être supérieur à 0.", Validators.optionalAmount("-1"));
+        assertNotNull(Validators.optionalAmount("99999999999.99"));
         assertTrue(Validators.optionalAmount("abc").startsWith("Saisissez un montant en chiffres"));
         assertTrue(Validators.optionalAmount("12,345").startsWith("Saisissez un montant en chiffres"));
+        assertTrue(Validators.optionalAmount("1e3").startsWith("Saisissez un montant en chiffres"));
     }
 }

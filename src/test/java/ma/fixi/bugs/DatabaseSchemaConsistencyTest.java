@@ -68,9 +68,8 @@ class DatabaseSchemaConsistencyTest {
     }
 
     @Test
-    @Tag("known-bug")
-    @DisplayName("BUG-15 : user_role.role_code doit accepter tous les rôles de l'enum Role (OPERATOR manquant)")
-    void bug15_roleEnumMatchesSchema() throws IOException {
+    @DisplayName("user_role.role_code : l'ENUM SQL correspond à Role (inclut OPERATOR)")
+    void roleEnumMatchesSchema() throws IOException {
         List<String> sqlRoles = enumValues(schema(), "role_code");
         for (Role r : Role.values()) {
             assertTrue(sqlRoles.contains(r.name()),
@@ -79,9 +78,8 @@ class DatabaseSchemaConsistencyTest {
     }
 
     @Test
-    @Tag("known-bug")
-    @DisplayName("BUG-16 : schema.sql doit créer toutes les tables utilisées par les services JDBC")
-    void bug16_schemaDefinesAllTables() throws IOException {
+    @DisplayName("schema.sql : définit toutes les tables utilisées par les services JDBC")
+    void schemaDefinesAllTables() throws IOException {
         String sql = schema().toLowerCase();
         List<String> missing = new ArrayList<>();
         for (String table : TABLES_USED_BY_JDBC) {

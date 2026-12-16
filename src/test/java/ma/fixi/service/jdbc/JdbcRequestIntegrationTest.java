@@ -243,28 +243,20 @@ class JdbcRequestIntegrationTest {
     // ---------- bugs connus ----------
 
     @Test
-    @Tag("known-bug")
-    @DisplayName("BUG-17 : chaque changement de statut devrait écrire un événement dans status_event (annulation)")
-    void bug17_cancelShouldRecordStatusEvent() {
+    @DisplayName("historique : chaque changement de statut écrit un événement dans status_event (annulation)")
+    void cancelRecordsStatusEvent() {
         ServiceRequest r = create(uniqueTitle("Historique annulation"), null);
         requests.cancel(r.getId());
         assertEquals(2, DbTestSupport.count("SELECT COUNT(*) FROM status_event WHERE request_id = ?", r.getId()),
-                "seul l'événement initial « → SENT » existe : l'annulation n'est pas tracée");
+                "l'événement initial « → SENT » et l'annulation doivent être tracés");
     }
 
     @Test
-    @Tag("known-bug")
-    @DisplayName("BUG-01 (JDBC) : créer une demande avec une date souhaitée passée devrait être refusé")
-    void bug01_createRefusesPastDate() {
+    @DisplayName("validation : créer une demande avec une date souhaitée passée est refusé")
+    void createRefusesPastDate() {
         NewRequestForm past = new NewRequestForm(uniqueTitle("Date passée"), plomberie, "d", rabat, null, null,
                 LocalDate.now().minusDays(30), Urgency.NORMAL, List.of(), null);
-        try {
-            ServiceRequest r = requests.create(CLIENT, past);
-            createdIds.add(r.getId());
-        } catch (ServiceException refused) {
-            return;
-        }
-        throw new AssertionError("Une demande avec une date souhaitée dans le passé a été enregistrée");
+        assertThrows(ServiceException.class, () -> requests.create(CLIENT, past));
     }
 
     @Test

@@ -355,6 +355,14 @@ class JdbcPersistenceAndCrudTest {
         Conversation nadiaView = nadiaConvs.stream().filter(c -> c.getId().equals(conv.getId())).findFirst().orElseThrow();
         assertEquals(1, nadiaView.getUnreadCount());
 
+        // Non-participant cannot read or mark messages as read
+        assertThrows(ServiceException.class, () -> messageService.findMessages(conv.getId(), "un-intrus"));
+        Conversation stillUnread = messageService.findConversations("u-art-nadia").stream()
+                .filter(c -> c.getId().equals(conv.getId()))
+                .findFirst()
+                .orElseThrow();
+        assertEquals(1, stillUnread.getUnreadCount());
+
         // Artisan reads messages -> marks as read -> unreadCount becomes 0
         List<Message> msgs = messageService.findMessages(conv.getId(), "u-art-nadia");
         assertEquals(1, msgs.size());

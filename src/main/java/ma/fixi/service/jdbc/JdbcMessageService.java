@@ -101,6 +101,7 @@ public class JdbcMessageService implements MessageService {
         if (conversationId == null || conversationId.isBlank()) {
             return List.of();
         }
+        String participantSql = "SELECT client_id, artisan_id FROM conversation WHERE id = ?";
         String selectSql = "SELECT id, conversation_id, sender_id, body, attachment_name, sent_at, read_at "
                 + "FROM message WHERE conversation_id = ? ORDER BY sent_at ASC";
         String updateReadSql = "UPDATE message SET read_at = NOW() "
@@ -109,6 +110,22 @@ public class JdbcMessageService implements MessageService {
         try (Connection conn = DBConnection.getConnection()) {
             conn.setAutoCommit(false);
             try {
+                try (PreparedStatement psPart = conn.prepareStatement(participantSql)) {
+                    psPart.setString(1, conversationId);
+                    try (ResultSet rsPart = psPart.executeQuery()) {
+                        if (!rsPart.next()) {
+                            conn.commit();
+                            return List.of();
+                        }
+                        String clientId = rsPart.getString("client_id");
+                        String artisanId = rsPart.getString("artisan_id");
+                        if (readerId == null || readerId.isBlank()
+                                || (!readerId.equals(clientId) && !readerId.equals(artisanId))) {
+                            throw new ServiceException("Vous n'avez pas accès à cette conversation.");
+                        }
+                    }
+                }
+
                 List<Message> list = new ArrayList<>();
                 LocalDateTime now = LocalDateTime.now();
                 try (PreparedStatement ps = conn.prepareStatement(selectSql)) {
@@ -128,7 +145,7 @@ public class JdbcMessageService implements MessageService {
                             Timestamp read = rs.getTimestamp("read_at");
                             if (read != null) {
                                 m.setReadAt(read.toLocalDateTime());
-                            } else if (readerId != null && !readerId.equals(m.getSenderId())) {
+                            } else if (!readerId.equals(m.getSenderId())) {
                                 m.setReadAt(now);
                             }
                             list.add(m);
@@ -136,16 +153,17 @@ public class JdbcMessageService implements MessageService {
                     }
                 }
 
-                if (readerId != null && !readerId.isBlank()) {
-                    try (PreparedStatement psUpdate = conn.prepareStatement(updateReadSql)) {
-                        psUpdate.setString(1, conversationId);
-                        psUpdate.setString(2, readerId);
-                        psUpdate.executeUpdate();
-                    }
+                try (PreparedStatement psUpdate = conn.prepareStatement(updateReadSql)) {
+                    psUpdate.setString(1, conversationId);
+                    psUpdate.setString(2, readerId);
+                    psUpdate.executeUpdate();
                 }
 
                 conn.commit();
                 return list;
+            } catch (ServiceException e) {
+                JdbcHelper.rollbackQuietly(conn);
+                throw e;
             } catch (SQLException e) {
                 JdbcHelper.rollbackQuietly(conn);
                 throw new ServiceException("Impossible de charger les messages.", e);
