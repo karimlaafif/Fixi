@@ -18,6 +18,7 @@ import ma.fixi.util.Formats;
 import ma.fixi.view.Navigator;
 import ma.fixi.view.Page;
 import ma.fixi.view.Route;
+import ma.fixi.view.component.Cards;
 import ma.fixi.view.component.Toast;
 import ma.fixi.view.component.Ui;
 
@@ -70,14 +71,14 @@ public class ArtisanProfileController implements Page {
         if (artisan.isVerified()) {
             nameRow.getChildren().add(Ui.verifiedChip());
         }
-        tradeLabel.setText(artisan.getTrade().getNameFr());
+        tradeLabel.setText(artisan.getTrade() == null ? "Métier à renseigner" : artisan.getTrade().getNameFr());
         tradeLabel.setGraphic(Ui.icon(Ui.tradeIcon(artisan.getTrade()), 17, "icon-primary"));
         ratingBox.getChildren().setAll(Ui.rating(artisan.getAverageRating(), artisan.getReviewCount()));
 
         factsBox.getChildren().setAll(
                 Ui.iconText("fth-map-pin", artisan.getCity().getNameFr()),
                 Ui.iconText("fth-briefcase", Formats.years(artisan.getYearsOfExperience())),
-                Ui.iconText("fth-tag", "À partir de " + Formats.mad(artisan.getPriceFrom())));
+                Ui.iconText("fth-tag", Cards.price(artisan.getPriceFrom())));
         factsBox.setAlignment(Pos.CENTER_LEFT);
 
         reviewsTab.setText("Avis (" + artisan.getReviewCount() + ")");
@@ -87,7 +88,7 @@ public class ArtisanProfileController implements Page {
         availability.setGraphicTextGap(8);
         infoBox.getChildren().setAll(
                 infoRow("fth-map", "Zones couvertes", new Label(String.join(", ", artisan.getCoveredAreas()))),
-                infoRow("fth-tag", "Tarif indicatif", new Label("À partir de " + Formats.mad(artisan.getPriceFrom())
+                infoRow("fth-tag", "Tarif indicatif", new Label(Cards.price(artisan.getPriceFrom())
                         + ", le prix final figure sur le devis.")),
                 infoRow("fth-calendar", "Disponibilités", availability));
         showTab();

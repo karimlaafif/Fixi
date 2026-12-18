@@ -79,13 +79,16 @@ public class JdbcRequestService implements RequestService {
                 }
 
                 // Destinataires
+                List<String> recipients = new ArrayList<>();
                 if (form.targetArtisanId() != null && !form.targetArtisanId().isBlank()) {
-                    insertRecipient(conn, requestId, form.targetArtisanId());
+                    recipients.add(form.targetArtisanId());
                 } else {
-                    List<String> artisans = findMatchingArtisans(conn, form.trade().getId(), form.city().getId());
-                    for (String artId : artisans) {
-                        insertRecipient(conn, requestId, artId);
-                    }
+                    recipients.addAll(findMatchingArtisans(conn, form.trade().getId(), form.city().getId()));
+                }
+                for (String artId : recipients) {
+                    insertRecipient(conn, requestId, artId);
+                    JdbcNotificationService.push(conn, artId, "Nouvelle demande",
+                            form.title().trim() + ", à " + form.city().getNameFr() + ".");
                 }
 
                 // Pièces jointes
@@ -95,7 +98,7 @@ public class JdbcRequestService implements RequestService {
                         int order = 1;
                         for (File f : form.photos()) {
                             psAtt.setString(1, requestId);
-                            psAtt.setString(2, f.getAbsolutePath());
+                            psAtt.setString(2, ma.fixi.util.FileStorage.store(f).toString());
                             psAtt.setString(3, f.getName());
                             psAtt.setInt(4, order++);
                             psAtt.addBatch();
@@ -148,6 +151,9 @@ public class JdbcRequestService implements RequestService {
                 req.setAttachmentNames(names);
 
                 return req;
+            } catch (ServiceException e) {
+                conn.rollback();
+                throw e;
             } catch (SQLException e) {
                 conn.rollback();
                 throw new ServiceException("Impossible de créer la demande de service.", e);
@@ -161,54 +167,89 @@ public class JdbcRequestService implements RequestService {
 
     @Override
     public ServiceRequest cancel(String requestId) {
-        ServiceRequest r = findById(requestId);
-        if (!r.getStatus().canBeCancelledByClient()) {
-            throw new ServiceException("Cette demande ne peut plus être annulée : les travaux ont commencé.");
-        }
-        updateStatus(requestId, RequestStatus.CANCELLED);
-        r.setStatus(RequestStatus.CANCELLED);
-        return r;
+        return Db.tx("Impossible d'annuler la demande.", c -> {
+            ServiceRequest r = get(c, requestId, true);
+            if (!r.getStatus().canBeCancelledByClient()) {
+                throw new ServiceException("Cette demande ne peut plus être annulée : les travaux ont commencé.");
+            }
+            Db.update(c, "DELETE FROM appointment WHERE request_id = ?", requestId);
+            changeStatus(c, r, RequestStatus.CANCELLED, r.getClientId());
+            if (r.getAssignedArtisan() != null) {
+                JdbcAgendaService.refreshAvailability(c, r.getAssignedArtisan().getId());
+                JdbcNotificationService.push(c, r.getAssignedArtisan().getId(), "Demande annulée",
+                        r.getClientName() + " a annulé « " + r.getTitle() + " ».");
+            }
+            return r;
+        });
     }
 
     @Override
     public ServiceRequest changePreferredDate(String requestId, LocalDate newDate) {
-        ServiceRequest r = findById(requestId);
-        if (!r.getStatus().canChangeDate()) {
-            throw new ServiceException("La date ne peut plus être modifiée pour cette demande.");
-        }
-        if (newDate.isBefore(LocalDate.now())) {
-            throw new ServiceException("Choisissez une date à partir d'aujourd'hui.");
-        }
-
-        String sql = "UPDATE service_request SET preferred_date = ? WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setDate(1, Date.valueOf(newDate));
-            ps.setString(2, requestId);
-            ps.executeUpdate();
+        return Db.tx("Impossible de mettre à jour la date souhaitée.", c -> {
+            ServiceRequest r = get(c, requestId, true);
+            if (!r.getStatus().canChangeDate()) {
+                throw new ServiceException("La date ne peut plus être modifiée pour cette demande.");
+            }
+            if (newDate.isBefore(LocalDate.now())) {
+                throw new ServiceException("Choisissez une date à partir d'aujourd'hui.");
+            }
+            Db.update(c, "UPDATE service_request SET preferred_date = ? WHERE id = ?", newDate, requestId);
             r.setPreferredDate(newDate);
+            List<String> artisans = r.getAssignedArtisan() != null ? List.of(r.getAssignedArtisan().getId())
+                    : Db.list(c, rs -> rs.getString(1), "SELECT artisan_id FROM request_recipient WHERE request_id = ? "
+                            + "AND response_status <> 'DECLINED'", requestId);
+            for (String artisanId : artisans) {
+                JdbcNotificationService.push(c, artisanId, "Date modifiée", r.getClientName() + " souhaite maintenant le "
+                        + ma.fixi.util.Formats.date(newDate) + " pour « " + r.getTitle() + " ».");
+            }
             return r;
-        } catch (SQLException e) {
-            throw new ServiceException("Impossible de mettre à jour la date souhaitée.", e);
-        }
+        });
     }
 
     @Override
     public ServiceRequest confirmCompletion(String requestId) {
-        ServiceRequest r = findById(requestId);
-        if (!r.getStatus().canBeValidatedByClient()) {
-            throw new ServiceException("L'artisan n'a pas encore déclaré les travaux terminés.");
+        return Db.tx("Impossible de confirmer la fin des travaux.", c -> {
+            ServiceRequest r = get(c, requestId, true);
+            if (!r.getStatus().canBeValidatedByClient()) {
+                throw new ServiceException("L'artisan n'a pas encore déclaré les travaux terminés.");
+            }
+            changeStatus(c, r, RequestStatus.VALIDATED, r.getClientId());
+            if (r.getAssignedArtisan() != null) {
+                JdbcNotificationService.push(c, r.getAssignedArtisan().getId(), "Travaux validés", r.getClientName()
+                        + " a validé « " + r.getTitle() + " ». Vous pouvez émettre la facture.");
+            }
+            return r;
+        });
+    }
+
+    @Override
+    public ServiceRequest review(String clientId, String requestId, int rating, String comment) {
+        if (rating < 1 || rating > 5) {
+            throw new ServiceException("Choisissez une note de 1 à 5 étoiles.");
         }
-        updateStatus(requestId, RequestStatus.VALIDATED);
-        r.setStatus(RequestStatus.VALIDATED);
-        return r;
+        return Db.tx("Impossible d'enregistrer votre avis.", c -> {
+            ServiceRequest r = get(c, requestId, true);
+            if (!r.getClientId().equals(clientId) || r.getStatus() != RequestStatus.VALIDATED || r.getAssignedArtisan() == null) {
+                throw new ServiceException("Un avis n'est possible qu'après la validation des travaux.");
+            }
+            String artisanId = r.getAssignedArtisan().getId();
+            Db.update(c, "INSERT INTO review (id, artisan_id, request_id, author_id, rating, comment, published_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                    Db.newId(), artisanId, requestId, clientId, rating,
+                    comment == null || comment.isBlank() ? null : comment.trim(), LocalDate.now());
+            Db.update(c, "UPDATE artisan_profile SET average_rating = (average_rating * review_count + ?) / (review_count + 1), "
+                    + "review_count = review_count + 1 WHERE user_id = ?", rating, artisanId);
+            changeStatus(c, r, RequestStatus.CLOSED, clientId);
+            JdbcNotificationService.push(c, artisanId, "Nouvel avis",
+                    r.getClientName() + " vous a donné " + rating + " sur 5 pour « " + r.getTitle() + " ».");
+            return r;
+        });
     }
 
     @Override
     public List<ServiceRequest> findIncomingForArtisan(String artisanId) {
         String sql = baseRequestQuery() +
                 "JOIN request_recipient rr ON sr.id = rr.request_id " +
-                "WHERE rr.artisan_id = ? AND rr.response_status = 'PENDING' " +
+                "WHERE rr.artisan_id = ? AND rr.response_status = 'PENDING' AND sr.status IN ('SENT', 'QUOTE_RECEIVED') " +
                 "ORDER BY sr.created_at DESC";
         try (Connection conn = DBConnection.getConnection();
              PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -232,37 +273,50 @@ public class JdbcRequestService implements RequestService {
         }
     }
 
-    private ServiceRequest findById(String requestId) {
-        String sql = baseRequestQuery() + "WHERE sr.id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, requestId);
-            List<ServiceRequest> list = executeRequestList(conn, ps);
-            if (list.isEmpty()) {
-                throw new ServiceException("Demande introuvable.");
+    /** Charge une demande ; {@code lock} la réserve jusqu'à la fin de la transaction. */
+    static ServiceRequest get(Connection c, String requestId, boolean lock) throws SQLException {
+        if (lock) {
+            Db.one(c, rs -> rs.getString(1), "SELECT id FROM service_request WHERE id = ? FOR UPDATE", requestId);
+        }
+        List<ServiceRequest> list = select(c, "WHERE sr.id = ?", requestId);
+        if (list.isEmpty()) {
+            throw new ServiceException("Demande introuvable.");
+        }
+        return list.get(0);
+    }
+
+    /** Charge et réserve une demande attribuée à cet artisan. */
+    static ServiceRequest getForArtisan(Connection c, String artisanId, String requestId) throws SQLException {
+        ServiceRequest r = get(c, requestId, true);
+        if (r.getAssignedArtisan() == null || !r.getAssignedArtisan().getId().equals(artisanId)) {
+            throw new ServiceException("Cette intervention ne vous est pas attribuée.");
+        }
+        return r;
+    }
+
+    static List<ServiceRequest> select(Connection c, String where, Object... args) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(baseRequestQuery() + where)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
             }
-            return list.get(0);
-        } catch (SQLException e) {
-            throw new ServiceException("Impossible de charger la demande.", e);
+            return executeRequestList(c, ps);
         }
     }
 
-    private void updateStatus(String requestId, RequestStatus newStatus) {
-        String sql = "UPDATE service_request SET status = ? WHERE id = ?";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, newStatus.name());
-            ps.setString(2, requestId);
-            ps.executeUpdate();
-        } catch (SQLException e) {
-            throw new ServiceException("Impossible de changer le statut de la demande.", e);
-        }
+    /** Change le statut et garde une trace dans {@code status_event}. */
+    static void changeStatus(Connection c, ServiceRequest r, RequestStatus to, String actorId) throws SQLException {
+        Db.update(c, "UPDATE service_request SET status = ? WHERE id = ?", to, r.getId());
+        Db.update(c, "INSERT INTO status_event (id, request_id, actor_id, from_status, to_status, occurred_at) VALUES (?, ?, ?, ?, ?, ?)",
+                Db.newId(), r.getId(), actorId, r.getStatus(), to, LocalDateTime.now());
+        r.setStatus(to);
     }
 
-    private String baseRequestQuery() {
+    private static String baseRequestQuery() {
         return "SELECT sr.id, sr.reference, sr.client_id, u.full_name AS client_name, sr.title, sr.description, " +
                 "sr.address_line, sr.urgency, sr.budget, sr.preferred_date, sr.status, sr.created_at, " +
                 "sr.assigned_artisan_id, ap.display_name AS assigned_artisan_name, sr.accepted_quote_total, " +
+                "ap.average_rating, ap.review_count, ap.verification_status, " +
+                "(SELECT COUNT(*) FROM quote q WHERE q.request_id = sr.id AND q.status <> 'REFUSED') AS quote_count, " +
                 "t.id AS trade_id, t.name_fr AS trade_name_fr, t.name_ar AS trade_name_ar, t.is_active AS trade_active, " +
                 "c.id AS city_id, c.name_fr AS city_name_fr, c.name_ar AS city_name_ar, c.latitude, c.longitude, c.is_active AS city_active " +
                 "FROM service_request sr " +
@@ -272,7 +326,7 @@ public class JdbcRequestService implements RequestService {
                 "LEFT JOIN artisan_profile ap ON sr.assigned_artisan_id = ap.user_id ";
     }
 
-    private List<ServiceRequest> executeRequestList(Connection conn, PreparedStatement ps) throws SQLException {
+    private static List<ServiceRequest> executeRequestList(Connection conn, PreparedStatement ps) throws SQLException {
         List<ServiceRequest> list = new ArrayList<>();
         try (ResultSet rs = ps.executeQuery()) {
             while (rs.next()) {
@@ -319,9 +373,14 @@ public class JdbcRequestService implements RequestService {
                     Artisan a = new Artisan();
                     a.setId(assignedId);
                     a.setDisplayName(rs.getString("assigned_artisan_name"));
+                    a.setAverageRating(rs.getDouble("average_rating"));
+                    a.setReviewCount(rs.getInt("review_count"));
+                    a.setVerified("VERIFIED".equals(rs.getString("verification_status")));
                     req.setAssignedArtisan(a);
                     req.setAcceptedQuoteTotal(rs.getBigDecimal("accepted_quote_total"));
                 }
+
+                req.setQuoteCount(rs.getInt("quote_count"));
 
                 // Attachments
                 req.setAttachmentNames(loadAttachments(conn, req.getId()));
@@ -332,7 +391,7 @@ public class JdbcRequestService implements RequestService {
         return list;
     }
 
-    private List<String> loadAttachments(Connection conn, String requestId) {
+    private static List<String> loadAttachments(Connection conn, String requestId) {
         List<String> names = new ArrayList<>();
         String sql = "SELECT file_name FROM request_attachment WHERE request_id = ? ORDER BY sort_order";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -372,7 +431,8 @@ public class JdbcRequestService implements RequestService {
         String sql = "SELECT DISTINCT ap.user_id FROM artisan_profile ap " +
                 "LEFT JOIN artisan_trade at ON ap.user_id = at.artisan_id " +
                 "LEFT JOIN artisan_coverage ac ON ap.user_id = ac.artisan_id " +
-                "WHERE (at.trade_id = ? OR ? IS NULL) AND (ap.city_id = ? OR ac.city_id = ?)";
+                "WHERE (at.trade_id = ? OR ? IS NULL) AND (ap.city_id = ? OR ac.city_id = ?) " +
+                "AND ap.verification_status IN ('PENDING', 'VERIFIED')";
         List<String> list = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, tradeId);

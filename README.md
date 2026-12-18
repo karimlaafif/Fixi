@@ -586,9 +586,7 @@ mvn clean package
 mvn javafx:run
 ```
 
-L'interface fonctionne d'abord avec des données fictives (comptes de démonstration proposés sur l'écran de connexion, mot de passe `fixi1234`). Le branchement sur MySQL est décrit pas à pas dans [docs/INTEGRATION_BACKEND.md](docs/INTEGRATION_BACKEND.md).
-
-**Important :** ces commandes constituent le parcours Maven prévu. Elles ne garantissent pas un lancement immédiat tant que le projet, ses dépendances, sa configuration JavaFX et sa base de données n'ont pas été implémentés.
+L'application lit et écrit dans MySQL. La préparation de la base est décrite dans [docs/INTEGRATION_BACKEND.md](docs/INTEGRATION_BACKEND.md) (section 6). Pour essayer l'interface sans base, avec des données fictives : `FIXI_MODE=demo mvn javafx:run` (mot de passe des comptes proposés : `fixi1234`).
 
 ## 16. Tests et qualité du code
 

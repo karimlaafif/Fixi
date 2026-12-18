@@ -11,6 +11,9 @@ public class Appointment {
     private String clientName;
     private City city;
     private LocalDateTime startsAt;
+    private LocalDateTime endsAt;
+    private String requestId;
+    private RequestStatus status;
 
     public Appointment() {
     }
@@ -29,6 +32,38 @@ public class Appointment {
 
     public void setId(String id) {
         this.id = id;
+    }
+
+    public LocalDateTime getEndsAt() {
+        return endsAt;
+    }
+
+    public void setEndsAt(LocalDateTime endsAt) {
+        this.endsAt = endsAt;
+    }
+
+    /** Demande concernée. */
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(String requestId) {
+        this.requestId = requestId;
+    }
+
+    /** Statut actuel de la demande. */
+    public RequestStatus getStatus() {
+        return status;
+    }
+
+    public void setStatus(RequestStatus status) {
+        this.status = status;
+    }
+
+    /** Vrai si le rendez-vous occupe ce jour (il peut durer plusieurs jours). */
+    public boolean touches(java.time.LocalDate day) {
+        java.time.LocalDate last = endsAt == null ? startsAt.toLocalDate() : endsAt.toLocalDate();
+        return !day.isBefore(startsAt.toLocalDate()) && !day.isAfter(last);
     }
 
     public String getInterventionId() {

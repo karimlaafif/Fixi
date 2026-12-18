@@ -14,6 +14,7 @@ import ma.fixi.service.ServiceException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@org.junit.jupiter.api.extension.ExtendWith(TestDatabase.class)
 class JdbcTradeServiceTest {
 
     private JdbcTradeService service;

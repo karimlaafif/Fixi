@@ -72,6 +72,8 @@
             </HBox>
         </VBox>
 
+        <VBox fx:id="artisanBox" spacing="20" maxWidth="760" visible="false" managed="false"/>
+
         <HBox styleClass="card-tint" spacing="10" alignment="CENTER_LEFT" maxWidth="760">
             <FontIcon iconLiteral="fth-info" iconSize="16" styleClass="icon-primary"/>
             <Label text="Le changement de mot de passe et la vérification par code arriveront dans une prochaine version."

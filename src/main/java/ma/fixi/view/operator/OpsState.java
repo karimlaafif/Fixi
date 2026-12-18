@@ -5,10 +5,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import javafx.scene.Node;
+import ma.fixi.service.AnalyticsService.Snapshot;
+import ma.fixi.service.Services;
+import ma.fixi.util.Async;
+import ma.fixi.view.component.Toast;
 
 /**
  * État partagé par les pages du portail opérateur pendant la session :
- * jeu de données, filtre courant et historique des exports.
+ * données lues dans la base, filtre courant et historique des exports.
  * Changer de page conserve donc les filtres choisis.
  */
 public final class OpsState {
@@ -18,7 +23,7 @@ public final class OpsState {
                               LocalDateTime createdAt, Path path) {
     }
 
-    private static List<OpsRecord> records;
+    private static Snapshot data = new Snapshot(List.of(), List.of(), List.of());
     private static LocalDate today;
     private static OpsFilter filter = new OpsFilter();
     private static final List<ExportEntry> exports = new ArrayList<>();
@@ -34,11 +39,26 @@ public final class OpsState {
         return today;
     }
 
-    public static synchronized List<OpsRecord> records() {
-        if (records == null) {
-            records = OpsDataset.generate(today());
-        }
-        return records;
+    /** Relit l'activité dans la base, puis appelle {@code onReady} sur le fil JavaFX. */
+    public static void load(Node anyNode, Runnable onReady) {
+        Async.run(() -> Services.analytics().load(), snapshot -> {
+            data = snapshot;
+            today = LocalDate.now();
+            onReady.run();
+        }, e -> Toast.error(anyNode, Async.userMessage(e)));
+    }
+
+    public static List<OpsRecord> records() {
+        return data.records();
+    }
+
+    /** Noms de villes et de métiers proposés dans les filtres. */
+    public static List<String> cities() {
+        return data.cities();
+    }
+
+    public static List<String> trades() {
+        return data.trades();
     }
 
     public static OpsFilter filter() {
@@ -65,5 +85,6 @@ public final class OpsState {
     public static void reset() {
         filter = new OpsFilter();
         exports.clear();
+        data = new Snapshot(List.of(), List.of(), List.of());
     }
 }

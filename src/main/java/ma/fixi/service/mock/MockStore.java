@@ -9,7 +9,17 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import ma.fixi.model.Amendment;
 import ma.fixi.model.Appointment;
+import ma.fixi.model.ArtisanDocument;
+import ma.fixi.model.Invoice;
+import ma.fixi.model.Notification;
+import ma.fixi.model.Quote;
+import ma.fixi.model.QuoteLine;
+import ma.fixi.model.QuoteVersion;
+import ma.fixi.model.TimeOff;
+import ma.fixi.model.VerificationStatus;
+import ma.fixi.service.ServiceException;
 import ma.fixi.model.Artisan;
 import ma.fixi.model.Availability;
 import ma.fixi.model.City;
@@ -50,6 +60,14 @@ public class MockStore {
     final List<Appointment> appointments = new ArrayList<>();
     final List<ConversationRecord> conversations = new ArrayList<>();
     final List<Message> messages = new ArrayList<>();
+    final List<Quote> quotes = new ArrayList<>();
+    /** Avenants et factures, par id de demande. */
+    final Map<String, List<Amendment>> amendments = new HashMap<>();
+    final Map<String, Invoice> invoices = new HashMap<>();
+    final Map<String, List<Notification>> notifications = new HashMap<>();
+    final Map<String, List<TimeOff>> timeOff = new HashMap<>();
+    final Map<String, List<ArtisanDocument>> documents = new HashMap<>();
+    final Map<String, VerificationStatus> verification = new HashMap<>();
     int nextReference = 4587;
 
     /** Conversation telle que stockée : un client, un artisan, une demande. */
@@ -65,6 +83,7 @@ public class MockStore {
         seedIncoming();
         seedAppointments();
         seedMessages();
+        seedQuotes();
     }
 
     static String newId() {
@@ -81,6 +100,69 @@ public class MockStore {
 
     Artisan artisan(String id) {
         return artisans.stream().filter(a -> a.getId().equals(id)).findFirst().orElse(null);
+    }
+
+    VerificationStatus verification(Artisan a) {
+        return verification.getOrDefault(a.getId(), a.isVerified() ? VerificationStatus.VERIFIED : VerificationStatus.PENDING);
+    }
+
+    void notify(String userId, String title, String body) {
+        synchronized (notifications) {
+            notifications.computeIfAbsent(userId, k -> new ArrayList<>())
+                    .add(0, new Notification(newId(), title, body, LocalDateTime.now(), false));
+        }
+    }
+
+    /** Intervention attribuée à cet artisan. */
+    ServiceRequest job(String artisanId, String requestId) {
+        return requests.stream().filter(r -> r.getId().equals(requestId) && r.getAssignedArtisan() != null
+                        && r.getAssignedArtisan().getId().equals(artisanId)).findFirst()
+                .orElseThrow(() -> new ServiceException("Cette intervention ne vous est pas attribuée."));
+    }
+
+    /** Rendez-vous des interventions attribuées à cet artisan. */
+    List<Appointment> appointmentsOf(String artisanId) {
+        return appointments.stream().filter(a -> requests.stream().anyMatch(r -> r.getId().equals(a.getRequestId())
+                && r.getAssignedArtisan() != null && r.getAssignedArtisan().getId().equals(artisanId))).toList();
+    }
+
+    void addAppointment(ServiceRequest r, LocalDateTime start, LocalDateTime end) {
+        Appointment a = new Appointment(newId(), r.getTitle(), r.getClientName(), r.getCity(), start);
+        a.setEndsAt(end);
+        a.setRequestId(r.getId());
+        a.setStatus(RequestStatus.SCHEDULED);
+        appointments.add(a);
+    }
+
+    /** Une donnée de départ « créée aujourd'hui » ne doit pas être datée dans le futur. */
+    private static LocalDateTime notFuture(LocalDateTime at) {
+        LocalDateTime limit = LocalDateTime.now().minusMinutes(1);
+        return at.isAfter(limit) ? limit : at;
+    }
+
+    private void seedQuotes() {
+        ServiceRequest clim = requests.stream().filter(r -> r.getTitle().equals("Installation climatiseur")).findFirst().orElseThrow();
+        clim.setQuoteCount(2);
+        addQuote(clim, "u-art-nadia", Quote.Status.SENT, 2, "Climatiseur garanti 3 ans.",
+                new QuoteLine("Climatiseur split 12 000 BTU", BigDecimal.ONE, BigDecimal.valueOf(4200)),
+                new QuoteLine("Pose et mise en service", BigDecimal.ONE, BigDecimal.valueOf(900)));
+        addQuote(clim, "u-art-amina", Quote.Status.SENT, 1, null,
+                new QuoteLine("Climatiseur split 12 000 BTU", BigDecimal.ONE, BigDecimal.valueOf(3900)),
+                new QuoteLine("Pose", BigDecimal.ONE, BigDecimal.valueOf(850)));
+        for (ServiceRequest r : List.copyOf(requests)) {
+            if (r.getAssignedArtisan() != null) {
+                addQuote(r, r.getAssignedArtisan().getId(), Quote.Status.ACCEPTED, 1, null,
+                        new QuoteLine("Fourniture et main-d'œuvre", BigDecimal.ONE, r.getAcceptedQuoteTotal()));
+            }
+        }
+        notify(CLIENT_ID, "Nouveau devis", "Nadia Chraibi propose 5 100 MAD pour « Installation climatiseur ».");
+        notify(ARTISAN_ID, "Nouvelle demande", "Chauffe-eau qui ne chauffe plus, à Rabat.");
+    }
+
+    private void addQuote(ServiceRequest r, String artisanId, Quote.Status status, int days, String note, QuoteLine... lines) {
+        BigDecimal total = java.util.Arrays.stream(lines).map(QuoteLine::total).reduce(BigDecimal.ZERO, BigDecimal::add);
+        quotes.add(new Quote(newId(), r, artisan(artisanId), status,
+                List.of(new QuoteVersion(1, total, days, note, r.getCreatedAt().plusHours(3), List.of(lines)))));
     }
 
     private void seedTrades() {
@@ -221,7 +303,7 @@ public class MockStore {
         r.setBudget(budget > 0 ? BigDecimal.valueOf(budget) : null);
         r.setPreferredDate(preferredDate);
         r.setStatus(status);
-        r.setCreatedAt(createdOn.atTime(10, 30));
+        r.setCreatedAt(notFuture(createdOn.atTime(10, 30)));
         if (artisanId != null) {
             r.setAssignedArtisan(artisan(artisanId));
             r.setAcceptedQuoteTotal(BigDecimal.valueOf(quoteTotal));
@@ -261,18 +343,31 @@ public class MockStore {
         r.setPreferredDate(preferredDate);
         r.setUrgency(urgency);
         r.setStatus(RequestStatus.SENT);
-        r.setCreatedAt(createdOn.atTime(9, 15));
+        r.setCreatedAt(notFuture(createdOn.atTime(9, 15)));
         return r;
     }
 
     private void seedAppointments() {
         LocalDate today = LocalDate.now();
-        appointments.add(new Appointment(newId(), "Réparation fuite d'évier", "Sarah Benali", city("Salé"),
-                today.plusDays(1).atTime(10, 0)));
-        appointments.add(new Appointment(newId(), "Remplacement chauffe-eau", "Nabil Haddad", city("Rabat"),
-                today.plusDays(2).atTime(14, 0)));
-        appointments.add(new Appointment(newId(), "Débouchage canalisation", "Résidence Les Orangers",
-                city("Témara"), today.plusDays(4).atTime(9, 30)));
+        addJob("Remplacement chauffe-eau", "Nabil Haddad", "Rabat", 1450, today.plusDays(1), 10, 12);
+        addJob("Réparation de robinetterie", "Leila Mansouri", "Salé", 380, today.plusDays(2), 14, 16);
+        addJob("Débouchage canalisation", "Résidence Les Orangers", "Témara", 600, today.plusDays(4), 9, 11);
+        addJob("Installation d'un adoucisseur", "Houda Ziani", "Rabat", 2200, null, 0, 0);
+        timeOff.put(ARTISAN_ID, new ArrayList<>(List.of(
+                new TimeOff(newId(), today.plusDays(8), today.plusDays(9), "Formation"))));
+    }
+
+    /** Intervention attribuée à Ahmed, planifiée si {@code day} est renseigné. */
+    private void addJob(String title, String client, String city, int total, LocalDate day, int from, int to) {
+        ServiceRequest r = incomingRequest(title, city, client, title + ".", total, LocalDate.now().plusDays(5),
+                Urgency.NORMAL, LocalDate.now().minusDays(4));
+        r.setStatus(day == null ? RequestStatus.QUOTE_ACCEPTED : RequestStatus.SCHEDULED);
+        r.setAssignedArtisan(artisan(ARTISAN_ID));
+        r.setAcceptedQuoteTotal(BigDecimal.valueOf(total));
+        requests.add(r);
+        if (day != null) {
+            addAppointment(r, day.atTime(from, 0), day.atTime(to, 0));
+        }
     }
 
     private void seedMessages() {

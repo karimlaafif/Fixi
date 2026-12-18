@@ -421,6 +421,15 @@ public final class OpsExporter {
         return page;
     }
 
+    /** Enregistre des pages JavaFX au format A4 dans un PDF (factures). À appeler sur le fil JavaFX. */
+    public static void savePdf(Path file, String title, List<? extends Region> pages) throws IOException {
+        List<PdfWriter.Page> rendered = new ArrayList<>();
+        for (Region page : pages) {
+            rendered.add(render(page));
+        }
+        PdfWriter.write(file, title, rendered);
+    }
+
     private static PdfWriter.Page render(Region page) throws IOException {
         page.setMinSize(PAGE_W, PAGE_H);
         page.setPrefSize(PAGE_W, PAGE_H);

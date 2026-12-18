@@ -1,18 +1,20 @@
-# Portail opérateur (interface seule)
+# Portail opérateur
 
 Espace de pilotage de la plateforme : indicateurs clés, graphiques, filtres avancés et exports de documents.
-**Aucun service serveur n'a été ajouté** : les chiffres viennent d'un jeu de démonstration généré côté écran
-(`ma.fixi.view.operator.OpsDataset`, graine fixe, deux ans d'historique).
+Les chiffres viennent de la base MySQL : `JdbcAnalyticsService` renvoie une ligne (`OpsRecord`) par demande de
+service, relue à chaque ouverture d'une page. En mode démonstration, `OpsDataset` génère des données fictives.
 
 ## Accès
 
 ```bash
-FIXI_MODE=demo mvn javafx:run
+mvn javafx:run
 ```
 
-Sur l'écran de connexion, cliquer **Opérateur** (compte `operateur@fixi.ma`, mot de passe `fixi1234`).
-Sans `FIXI_MODE=demo`, l'application reste branchée sur MySQL comme avant ; le rôle `OPERATOR` n'existe pas
-encore dans la table `user_role` (voir « Pour brancher le serveur »).
+Se connecter avec `operateur@fixi.ma` (mot de passe `fixi1234`, créé par `db/seed_iteration3.sql`).
+Avec `FIXI_MODE=demo`, l'application utilise des données fictives, sans base.
+
+Pour des graphiques bien remplis, `db/seed_historique.sql` (facultatif) ajoute 600 demandes **fictives** sur deux ans,
+reconnaissables à leur référence `H-…`. L'en-tête du fichier indique comment les supprimer.
 
 ## Écrans
 
@@ -32,17 +34,11 @@ Les filtres sont partagés entre les trois pages. Sous 1000 px de largeur utile,
   `PdfWriter` (sans dépendance ajoutée). La liste des interventions en PDF est limitée à 300 lignes (le CSV
   contient tout).
 
-## Pour brancher le serveur
-
-1. Ajouter `OPERATOR` à l'énumération `user_role.role_code` (`db/schema.sql`) et créer un compte opérateur.
-2. Créer un service d'analyse qui renvoie des `OpsRecord` (ou directement les agrégats d'`OpsAnalytics`)
-   et remplacer l'appel à `OpsDataset.generate` dans `OpsState.records()`.
-
 ## Code
 
 | Paquet | Rôle |
 |---|---|
-| `ma.fixi.view.operator` | données de démonstration, filtre, calculs, exports, panneau de filtres |
+| `ma.fixi.view.operator` | données, filtre, calculs, exports, panneau de filtres |
 | `ma.fixi.view.chart` | courbes, histogramme, barres classées, barre segmentée, entonnoir, mini-courbes |
 | `ma.fixi.controller.Ops*Controller` | les trois pages |
 

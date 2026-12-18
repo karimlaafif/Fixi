@@ -39,6 +39,7 @@ public class ProfileController implements Page {
     @FXML private Label emailError;
     @FXML private Label phoneError;
     @FXML private Button saveButton;
+    @FXML private VBox artisanBox;
 
     @FXML
     private void initialize() {
@@ -50,6 +51,11 @@ public class ProfileController implements Page {
     @Override
     public void onShow(Route route, Object param) {
         fill(Session.user());
+        if (Session.user().getPrimaryRole() == Role.ARTISAN) {
+            artisanBox.setVisible(true);
+            artisanBox.setManaged(true);
+            new ArtisanProfilePanel(artisanBox, Session.user().getId()).load();
+        }
     }
 
     private void fill(User u) {

@@ -77,7 +77,7 @@ public final class Cards {
         }
         VBox facts = new VBox(8, availability,
                 Ui.iconText("fth-briefcase", Formats.years(a.getYearsOfExperience())),
-                Ui.iconText("fth-tag", "À partir de " + Formats.mad(a.getPriceFrom())));
+                Ui.iconText("fth-tag", price(a.getPriceFrom())));
         facts.setMinWidth(205);
         facts.setPrefWidth(205);
         facts.setAlignment(Pos.CENTER_LEFT);
@@ -102,5 +102,10 @@ public final class Cards {
         card.setAlignment(Pos.CENTER_LEFT);
         card.getStyleClass().add("card");
         return card;
+    }
+
+    /** « À partir de 150 MAD », ou « Tarif sur devis » si l'artisan n'a rien indiqué. */
+    public static String price(java.math.BigDecimal from) {
+        return from == null ? "Tarif sur devis" : "À partir de " + Formats.mad(from);
     }
 }

@@ -1,12 +1,16 @@
 package ma.fixi.view.component;
 
 import java.util.List;
+import javafx.application.Platform;
+import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.ScrollPane;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 
@@ -74,6 +78,20 @@ public final class Dialogs {
         root.getChildren().add(overlay);
         overlay.requestFocus();
         return handle;
+    }
+
+    /** Contenu défilant quand il dépasse {@code maxHeight}. */
+    public static ScrollPane scroll(Region content, double maxHeight) {
+        ScrollPane pane = new ScrollPane(content);
+        pane.setFitToWidth(true);
+        pane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
+        pane.setMaxHeight(maxHeight);
+        pane.setMinHeight(0);
+        content.setPadding(new Insets(0, 14, 0, 0));
+        // La hauteur réelle n'est connue qu'une fois les textes passés à la ligne.
+        content.heightProperty().addListener((o, a, h) ->
+                Platform.runLater(() -> pane.setPrefViewportHeight(Math.ceil(h.doubleValue()))));
+        return pane;
     }
 
     /** Permet de fermer un dialogue ouvert. */

@@ -78,8 +78,8 @@ public class JdbcMessageService implements MessageService {
 
     @Override
     public List<Message> findMessages(String conversationId, String readerId) {
-        String selectSql = "SELECT id, conversation_id, sender_id, body, attachment_name, sent_at, read_at " +
-                "FROM message WHERE conversation_id = ? ORDER BY sent_at ASC";
+        String selectSql = "SELECT m.id, conversation_id, sender_id, body, attachment_name, sent_at, read_at, a.file_path " +
+                "FROM message m LEFT JOIN message_attachment a ON a.message_id = m.id WHERE conversation_id = ? ORDER BY sent_at ASC";
 
         String updateReadSql = "UPDATE message SET read_at = NOW() WHERE conversation_id = ? AND sender_id <> ? AND read_at IS NULL";
 
@@ -95,6 +95,8 @@ public class JdbcMessageService implements MessageService {
                         m.setSenderId(rs.getString("sender_id"));
                         m.setBody(rs.getString("body"));
                         m.setAttachmentName(rs.getString("attachment_name"));
+                        String file = rs.getString("file_path");
+                        if (file != null) m.setAttachmentPath(java.nio.file.Path.of(file));
 
                         Timestamp sent = rs.getTimestamp("sent_at");
                         if (sent != null) m.setSentAt(sent.toLocalDateTime());
@@ -130,26 +132,34 @@ public class JdbcMessageService implements MessageService {
             throw new ServiceException("Le message est vide.");
         }
 
-        String messageId = UUID.randomUUID().toString();
-        LocalDateTime now = LocalDateTime.now();
+        return insert(conversationId, senderId, body, attachmentName, null);
+    }
 
-        String sql = "INSERT INTO message (id, conversation_id, sender_id, body, attachment_name, sent_at) VALUES (?, ?, ?, ?, ?, ?)";
-        try (Connection conn = DBConnection.getConnection();
-             PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, messageId);
-            ps.setString(2, conversationId);
-            ps.setString(3, senderId);
-            ps.setString(4, body == null ? "" : body.trim());
-            ps.setString(5, attachmentName);
-            ps.setTimestamp(6, Timestamp.valueOf(now));
-            ps.executeUpdate();
+    @Override
+    public Message sendFile(String conversationId, String senderId, String body, java.io.File file) {
+        return insert(conversationId, senderId, body, file.getName(), ma.fixi.util.FileStorage.store(file));
+    }
 
-            Message msg = new Message(messageId, conversationId, senderId, body == null ? "" : body.trim(), now);
+    private static Message insert(String conversationId, String senderId, String body, String attachmentName,
+                                  java.nio.file.Path path) {
+        return Db.tx("Impossible d'envoyer le message.", c -> {
+            Message msg = new Message(UUID.randomUUID().toString(), conversationId, senderId,
+                    body == null ? "" : body.trim(), LocalDateTime.now());
             msg.setAttachmentName(attachmentName);
+            msg.setAttachmentPath(path);
+            Db.update(c, "INSERT INTO message (id, conversation_id, sender_id, body, attachment_name, sent_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    msg.getId(), conversationId, senderId, msg.getBody(), attachmentName, Timestamp.valueOf(msg.getSentAt()));
+            if (path != null) {
+                Db.update(c, "INSERT INTO message_attachment (message_id, file_path) VALUES (?, ?)", msg.getId(), path.toString());
+            }
+            String recipient = Db.one(c, rs -> rs.getString(1),
+                    "SELECT IF(client_id = ?, artisan_id, client_id) FROM conversation WHERE id = ?", senderId, conversationId);
+            String sender = Db.one(c, rs -> rs.getString(1), "SELECT full_name FROM user WHERE id = ?", senderId);
+            if (recipient != null) {
+                JdbcNotificationService.push(c, recipient, "Nouveau message", sender + " vous a écrit.");
+            }
             return msg;
-        } catch (SQLException e) {
-            throw new ServiceException("Impossible d'envoyer le message.", e);
-        }
+        });
     }
 
     @Override

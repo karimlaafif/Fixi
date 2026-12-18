@@ -20,6 +20,9 @@ public interface MessageService {
      */
     Message send(String conversationId, String senderId, String body, String attachmentName);
 
+    /** Envoie un fichier (10 Mo maximum), avec un texte facultatif. */
+    Message sendFile(String conversationId, String senderId, String body, java.io.File file);
+
     /**
      * Renvoie la conversation entre ce client et cet artisan, en la créant si besoin
      * (bouton « Contacter » d'un profil artisan).

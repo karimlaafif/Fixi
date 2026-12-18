@@ -13,6 +13,8 @@ public class Message {
     private LocalDateTime readAt;
     /** Nom du fichier joint, ou {@code null}. */
     private String attachmentName;
+    /** Copie du fichier joint, ou {@code null}. */
+    private java.nio.file.Path attachmentPath;
 
     public Message() {
     }
@@ -71,6 +73,14 @@ public class Message {
 
     public void setReadAt(LocalDateTime readAt) {
         this.readAt = readAt;
+    }
+
+    public java.nio.file.Path getAttachmentPath() {
+        return attachmentPath;
+    }
+
+    public void setAttachmentPath(java.nio.file.Path attachmentPath) {
+        this.attachmentPath = attachmentPath;
     }
 
     public String getAttachmentName() {

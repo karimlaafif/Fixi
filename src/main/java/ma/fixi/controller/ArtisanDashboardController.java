@@ -49,7 +49,8 @@ public class ArtisanDashboardController implements Page {
             if (a.isVerified()) {
                 nameRow.getChildren().setAll(Ui.verifiedChip());
             }
-            tradeLabel.setText(a.getTrade().getNameFr() + " · " + a.getCity().getNameFr());
+            tradeLabel.setText((a.getTrade() == null ? "Métier à renseigner dans « Mon profil »" : a.getTrade().getNameFr())
+                    + " · " + a.getCity().getNameFr());
             ratingBox.getChildren().setAll(Ui.rating(a.getAverageRating(), a.getReviewCount()));
         }), this::onError);
         Async.run(() -> Services.artisans().getStats(artisanId), this::showStats, this::onError);

@@ -54,7 +54,7 @@ public class OpsExportsController implements Page {
 
     @Override
     public void onShow(Route route, Object param) {
-        refresh();
+        OpsState.load(scopeBox, this::refresh);
     }
 
     private void refresh() {

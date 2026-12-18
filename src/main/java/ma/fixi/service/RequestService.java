@@ -41,6 +41,13 @@ public interface RequestService {
      */
     ServiceRequest confirmCompletion(String requestId);
 
+    /**
+     * Le client évalue l'intervention ({@code VALIDATED → CLOSED}).
+     *
+     * @param rating note de 1 à 5
+     */
+    ServiceRequest review(String clientId, String requestId, int rating, String comment);
+
     /** Demandes reçues par l'artisan et auxquelles il n'a pas encore répondu. */
     List<ServiceRequest> findIncomingForArtisan(String artisanId);
 

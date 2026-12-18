@@ -5,7 +5,6 @@ import ma.fixi.model.Role;
 
 /**
  * Pages de l'espace connecté. Chaque route indique son fichier FXML, son titre et son icône de menu.
- * Les pages « placeholder » sont prévues pour une itération suivante.
  */
 public enum Route {
     // Espace client
@@ -18,7 +17,7 @@ public enum Route {
     // Espace artisan
     ARTISAN_DASHBOARD("artisan-dashboard.fxml", "Tableau de bord", "Votre espace artisan", "fth-grid"),
     ARTISAN_REQUESTS("artisan-requests.fxml", "Demandes reçues", "Les demandes de clients qui correspondent à votre métier", "fth-inbox"),
-    AGENDA("placeholder.fxml", "Mon agenda", "Vos rendez-vous et disponibilités", "fth-calendar"),
+    AGENDA("agenda.fxml", "Mon agenda", "Vos interventions, rendez-vous et indisponibilités", "fth-calendar"),
 
     // Commun
     MESSAGES("messages.fxml", "Messages", "Échangez avec vos interlocuteurs autour de chaque demande", "fth-message-square"),
@@ -26,10 +25,10 @@ public enum Route {
 
     // Administration
     ADMIN_TRADES("admin-trades.fxml", "Métiers", "Ajoutez, modifiez ou désactivez les métiers proposés aux clients", "fth-tool"),
-    ADMIN_CITIES("placeholder.fxml", "Villes", "Villes couvertes par la plateforme", "fth-map-pin"),
-    ADMIN_ARTISANS("placeholder.fxml", "Validation des artisans", "Vérification des justificatifs", "fth-user-check"),
+    ADMIN_CITIES("admin-cities.fxml", "Villes", "Ajoutez, modifiez ou désactivez les villes couvertes par la plateforme", "fth-map-pin"),
+    ADMIN_ARTISANS("admin-artisans.fxml", "Validation des artisans", "Vérifiez les justificatifs et décidez qui porte le badge « Vérifié »", "fth-user-check"),
 
-    // Portail opérateur (interface seule : données de démonstration côté écran, aucun service ajouté)
+    // Portail opérateur (données lues par AnalyticsService)
     OPS_OVERVIEW("ops-overview.fxml", "Pilotage de la plateforme", "Indicateurs clés et tendances de l'activité Fixi", "fth-bar-chart-2"),
     OPS_ACTIVITY("ops-activity.fxml", "Interventions", "Explorez les demandes avec les filtres avancés", "fth-sliders"),
     OPS_EXPORTS("ops-exports.fxml", "Exports et rapports", "Générez des documents à partager à partir des données filtrées", "fth-download");

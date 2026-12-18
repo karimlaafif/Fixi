@@ -5,6 +5,10 @@
 
 ---
 
+> **État au 17/12/2026 : tous les services sont branchés sur MySQL**, y compris les devis, avenants, factures, l'agenda,
+> la validation des artisans, les notifications et le portail opérateur. Les sections 7 et 8 restent comme historique ;
+> le schéma à jour est `src/main/resources/db/schema.sql`.
+
 ## 1. En bref
 
 - **L'interface est terminée et fonctionne déjà**, avec des **données fictives en mémoire** (rien n'est enregistré).
@@ -241,6 +245,10 @@ Relancez `mvn javafx:run`, connectez-vous en administrateur : l'écran **Métier
 mysql -u root -p < src/main/resources/db/schema.sql
 # 2. Remplir les métiers, villes et comptes de démo
 mysql -u root -p < src/main/resources/db/seed.sql
+mysql -u root -p < src/main/resources/db/seed_iteration2.sql
+mysql -u root -p < src/main/resources/db/seed_iteration3.sql
+# Facultatif : 600 demandes fictives pour remplir les graphiques de l'opérateur
+# mysql -u root -p < src/main/resources/db/seed_historique.sql
 # 3. Configurer la connexion
 cp src/main/resources/config.example.properties config.properties
 #    puis mettez votre mot de passe MySQL dans config.properties (fichier ignoré par Git)
@@ -495,7 +503,7 @@ Des tests « contrat » décrivent le comportement attendu de chaque service. Il
 | `model/RequestStatusTest` | Règles du cycle de vie d'une demande |
 
 **Pour tester `JdbcTradeService` :**
-1. Créez une base de test séparée (`fixi_test`) avec `schema.sql` + `seed.sql` — **jamais votre base de travail**.
+1. Les tests JDBC recréent eux-mêmes une base `fixi_test` (`TestDatabase`) — **jamais votre base de travail**. Le compte MySQL doit pouvoir créer une base.
 2. Copiez `TradeServiceContractTest` en `JdbcTradeServiceTest` et remplacez `createService()` par `return new JdbcTradeService();`.
 3. Videz / rechargez la base de test avant chaque test (`@BeforeEach`) pour que les tests ne dépendent pas les uns des autres.
 
@@ -523,6 +531,20 @@ Le test `deleteRefusesTradeInUse` ne passera en JDBC que lorsque `artisan_trade`
 Pages volontairement « à venir » (affichent un message, aucune donnée) : **Mon agenda**, **Villes** (admin), **Validation des artisans**. Les boutons « Proposer un devis » et la comparaison des devis sont désactivés en attendant le module Devis.
 
 ---
+
+### Écrans de l'itération 3
+
+| Écran | Service |
+|---|---|
+| Demandes reçues, devis envoyés, comparaison, avenants, facture | `QuoteService` |
+| Mon agenda | `AgendaService` |
+| Validation des artisans, justificatifs du profil | `VerificationService` |
+| Villes | `CityService` |
+| Cloche | `NotificationService` |
+| Portail opérateur | `AnalyticsService` |
+
+Les fichiers joints sont copiés dans `~/.fixi/files` ; la base ne garde que leur chemin. Pour les partager entre
+plusieurs ordinateurs, définir la variable `FIXI_FILES` vers un dossier commun.
 
 ## 11. Problèmes fréquents
 

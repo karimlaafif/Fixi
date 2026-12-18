@@ -8,8 +8,7 @@ import ma.fixi.model.Urgency;
 /**
  * Une demande de service vue par le portail opérateur (une ligne d'analyse).
  *
- * <p>Interface seule : ces lignes sont produites par {@link OpsDataset} côté écran.
- * Quand un service d'analyse existera, il renverra la même forme de données.</p>
+ * <p>Les lignes viennent de la base ({@code AnalyticsService}), ou de {@link OpsDataset} en mode démonstration.</p>
  *
  * @param amount             montant du devis accepté en MAD (0 si aucun devis n'a été accepté)
  * @param quotes             nombre de devis reçus

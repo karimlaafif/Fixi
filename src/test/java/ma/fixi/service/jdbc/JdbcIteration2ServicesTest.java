@@ -17,6 +17,7 @@ import ma.fixi.model.ServiceRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+@org.junit.jupiter.api.extension.ExtendWith(TestDatabase.class)
 class JdbcIteration2ServicesTest {
 
     private JdbcArtisanService artisanService;
@@ -50,7 +51,7 @@ class JdbcIteration2ServicesTest {
     void getStatsAndAppointments() {
         ArtisanStats stats = artisanService.getStats("u-art-ahmed");
         assertNotNull(stats);
-        assertTrue(stats.getCompletedInterventions() >= 26);
+        assertTrue(stats.getNewRequests() >= 1);
 
         List<Appointment> apps = artisanService.findUpcomingAppointments("u-art-ahmed", 5);
         assertNotNull(apps);

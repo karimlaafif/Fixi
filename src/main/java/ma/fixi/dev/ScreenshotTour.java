@@ -22,7 +22,8 @@ import ma.fixi.view.Route;
  * Outil de développement : parcourt tous les écrans et enregistre une capture PNG de chacun,
  * puis ferme l'application. Utile pour vérifier l'interface sans cliquer partout.
  *
- * <p>Lancement : {@code FIXI_SCREENSHOTS=/chemin/dossier mvn javafx:run}. Avec {@code FIXI_SVG=1}, chaque écran
+ * <p>Lancement : {@code FIXI_SCREENSHOTS=/chemin/dossier mvn javafx:run} (données fictives), ou avec
+ * {@code FIXI_MODE=mysql} pour lire la base MySQL. Avec {@code FIXI_SVG=1}, chaque écran
  * est aussi exporté en SVG vectoriel ({@link SvgExporter}) pour l'import éditable dans Figma.</p>
  */
 public class ScreenshotTour {
@@ -47,13 +48,36 @@ public class ScreenshotTour {
         steps.add(new Step("06-requests", () -> Navigator.goTo(Route.REQUESTS)));
         steps.add(new Step("06b-request-to-validate", () -> openRequest("Fuite d'eau sous l'évier")));
         steps.add(new Step("06c-confirm-dialog", () -> click("Confirmer la fin des travaux")));
+        steps.add(new Step("06d-compare-quotes", () -> {
+            closeDialogs();
+            openRequest(Services.requests().findByClient(MockStore.CLIENT_ID).stream()
+                    .filter(r -> r.getStatus() == ma.fixi.model.RequestStatus.QUOTE_RECEIVED).findFirst().orElseThrow().getTitle());
+            click("Comparer les devis");
+        }));
+        steps.add(new Step("06e-notifications", () -> {
+            closeDialogs();
+            ((javafx.scene.control.Button) scene.getRoot().lookup("#bellButton")).fire();
+        }));
         steps.add(new Step("07-new-request", () -> Navigator.goTo(Route.NEW_REQUEST)));
         steps.add(new Step("07b-new-request-errors", () -> click("Envoyer la demande")));
         steps.add(new Step("08-messages", () -> Navigator.goTo(Route.MESSAGES)));
         steps.add(new Step("09-profile", () -> Navigator.goTo(Route.PROFILE)));
         steps.add(new Step("10-artisan-dashboard", () -> login("artisan@fixi.ma")));
         steps.add(new Step("11-artisan-requests", () -> Navigator.goTo(Route.ARTISAN_REQUESTS)));
-        steps.add(new Step("12-agenda-placeholder", () -> Navigator.goTo(Route.AGENDA)));
+        steps.add(new Step("11b-quote-form", () -> {
+            click("Voir");
+            click("Proposer un devis");
+        }));
+        steps.add(new Step("12-agenda", () -> {
+            closeDialogs();
+            Navigator.goTo(Route.AGENDA);
+        }));
+        steps.add(new Step("12b-time-off-dialog", () -> click("Ajouter")));
+        steps.add(new Step("12c-artisan-profile-form", () -> {
+            closeDialogs();
+            Navigator.goTo(Route.PROFILE);
+        }));
+        steps.add(new Step("12d-artisan-profile-documents", () -> scrollPage(1.0)));
         steps.add(new Step("13-admin-trades", () -> login("admin@fixi.ma")));
         steps.add(new Step("13b-admin-edit", () -> {
             @SuppressWarnings("unchecked")
@@ -62,7 +86,11 @@ public class ScreenshotTour {
             table.getSelectionModel().select(5);
         }));
 
-        // Portail opérateur (interface seule)
+        steps.add(new Step("13c-admin-cities", () -> Navigator.goTo(Route.ADMIN_CITIES)));
+        steps.add(new Step("13d-admin-artisans", () -> Navigator.goTo(Route.ADMIN_ARTISANS)));
+        steps.add(new Step("13e-admin-refuse", () -> click("Refuser")));
+
+        // Portail opérateur
         steps.add(new Step("14-operator-overview", () -> {
             ma.fixi.view.operator.OpsState.reset();
             ma.fixi.view.operator.OpsUi.forceExportDir(outputDir.resolve("exports"));
@@ -122,6 +150,11 @@ public class ScreenshotTour {
         sp.setVvalue(v);
     }
 
+
+    /** Ferme les fenêtres restées ouvertes à l'étape précédente. */
+    private void closeDialogs() {
+        ((javafx.scene.layout.StackPane) scene.getRoot()).getChildren().removeIf(n -> n.getStyleClass().contains("dialog-overlay"));
+    }
 
     /** Clique le premier bouton visible portant ce texte. */
     private void click(String text) {

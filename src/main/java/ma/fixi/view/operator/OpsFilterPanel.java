@@ -52,8 +52,8 @@ public class OpsFilterPanel extends VBox {
 
         target.add(section("Période", periodControls(compact)));
         target.add(section("Recherche", searchField()));
-        target.add(section("Villes", chips(OpsDataset.CITIES, working.getCities(), s -> s)));
-        target.add(section("Métiers", chips(OpsDataset.TRADES, working.getTrades(), s -> s)));
+        target.add(section("Villes", chips(OpsState.cities(), working.getCities(), s -> s)));
+        target.add(section("Métiers", chips(OpsState.trades(), working.getTrades(), s -> s)));
         target.add(section("Statut", chips(List.of(RequestStatus.values()), working.getStatuses(),
                 RequestStatus::getLabel)));
         HBox twoCols = new HBox(16,

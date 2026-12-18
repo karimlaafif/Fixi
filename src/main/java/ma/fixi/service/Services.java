@@ -17,18 +17,30 @@ public final class Services {
     private static ArtisanService artisans;
     private static RequestService requests;
     private static MessageService messages;
+    private static QuoteService quotes;
+    private static AgendaService agenda;
+    private static VerificationService verification;
+    private static NotificationService notifications;
+    private static AnalyticsService analytics;
 
     private Services() {
     }
 
     public static void register(AuthService auth, TradeService trades, CityService cities,
-                                ArtisanService artisans, RequestService requests, MessageService messages) {
+                                ArtisanService artisans, RequestService requests, MessageService messages,
+                                QuoteService quotes, AgendaService agenda, VerificationService verification,
+                                NotificationService notifications, AnalyticsService analytics) {
         Services.auth = Objects.requireNonNull(auth);
         Services.trades = Objects.requireNonNull(trades);
         Services.cities = Objects.requireNonNull(cities);
         Services.artisans = Objects.requireNonNull(artisans);
         Services.requests = Objects.requireNonNull(requests);
         Services.messages = Objects.requireNonNull(messages);
+        Services.quotes = Objects.requireNonNull(quotes);
+        Services.agenda = Objects.requireNonNull(agenda);
+        Services.verification = Objects.requireNonNull(verification);
+        Services.notifications = Objects.requireNonNull(notifications);
+        Services.analytics = Objects.requireNonNull(analytics);
     }
 
     public static AuthService auth() {
@@ -53,6 +65,26 @@ public final class Services {
 
     public static MessageService messages() {
         return require(messages);
+    }
+
+    public static QuoteService quotes() {
+        return require(quotes);
+    }
+
+    public static AgendaService agenda() {
+        return require(agenda);
+    }
+
+    public static VerificationService verification() {
+        return require(verification);
+    }
+
+    public static NotificationService notifications() {
+        return require(notifications);
+    }
+
+    public static AnalyticsService analytics() {
+        return require(analytics);
     }
 
     private static <T> T require(T service) {

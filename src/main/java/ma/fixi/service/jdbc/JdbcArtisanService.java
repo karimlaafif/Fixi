@@ -41,7 +41,7 @@ public class JdbcArtisanService implements ArtisanService {
                 "LEFT JOIN artisan_trade at ON ap.user_id = at.artisan_id " +
                 "LEFT JOIN trade t ON at.trade_id = t.id " +
                 "LEFT JOIN artisan_coverage ac ON ap.user_id = ac.artisan_id " +
-                "WHERE 1=1 ");
+                "WHERE t.id IS NOT NULL AND ap.verification_status IN ('PENDING', 'VERIFIED') ");
 
         List<Object> params = new ArrayList<>();
 
@@ -147,7 +147,7 @@ public class JdbcArtisanService implements ArtisanService {
                 "JOIN city c ON ap.city_id = c.id " +
                 "LEFT JOIN artisan_trade at ON ap.user_id = at.artisan_id " +
                 "LEFT JOIN trade t ON at.trade_id = t.id " +
-                "WHERE ap.verification_status = 'VERIFIED' " +
+                "WHERE ap.verification_status = 'VERIFIED' AND t.id IS NOT NULL " +
                 "ORDER BY ap.average_rating DESC LIMIT ?";
 
         try (Connection conn = DBConnection.getConnection();
@@ -163,6 +163,28 @@ public class JdbcArtisanService implements ArtisanService {
         } catch (SQLException e) {
             throw new ServiceException("Impossible de charger les artisans les mieux notés.", e);
         }
+    }
+
+    @Override
+    public void updateProfile(String artisanId, ma.fixi.dto.ArtisanProfileForm form) {
+        if (form.trade() == null || form.city() == null) {
+            throw new ServiceException("Le métier et la ville sont obligatoires.");
+        }
+        Db.run("Impossible d'enregistrer votre fiche.", c -> {
+            // Le profil peut manquer si aucune ville n'existait au moment de l'inscription.
+            Db.update(c, "INSERT INTO artisan_profile (user_id, display_name, city_id, years_of_experience, description, next_available_on) "
+                            + "SELECT id, full_name, ?, ?, ?, CURDATE() FROM user WHERE id = ? ON DUPLICATE KEY UPDATE "
+                            + "city_id = VALUES(city_id), years_of_experience = VALUES(years_of_experience), description = VALUES(description)",
+                    form.city().getId(), form.yearsOfExperience(), form.description(), artisanId);
+            Db.update(c, "DELETE FROM artisan_trade WHERE artisan_id = ?", artisanId);
+            Db.update(c, "INSERT INTO artisan_trade (artisan_id, trade_id, indicative_rate_min) VALUES (?, ?, ?)",
+                    artisanId, form.trade().getId(), form.priceFrom());
+            Db.update(c, "DELETE FROM artisan_coverage WHERE artisan_id = ?", artisanId);
+            for (City covered : form.coveredCities()) {
+                Db.update(c, "INSERT INTO artisan_coverage (artisan_id, city_id) VALUES (?, ?)", artisanId, covered.getId());
+            }
+            JdbcAgendaService.refreshAvailability(c, artisanId);
+        });
     }
 
     @Override
@@ -187,7 +209,8 @@ public class JdbcArtisanService implements ArtisanService {
             }
 
             // Demandes en attente
-            String sqlIncoming = "SELECT COUNT(*) FROM request_recipient WHERE artisan_id = ? AND response_status = 'PENDING'";
+            String sqlIncoming = "SELECT COUNT(*) FROM request_recipient rr JOIN service_request sr ON sr.id = rr.request_id "
+                    + "WHERE rr.artisan_id = ? AND rr.response_status = 'PENDING' AND sr.status IN ('SENT', 'QUOTE_RECEIVED')";
             try (PreparedStatement ps = conn.prepareStatement(sqlIncoming)) {
                 ps.setString(1, artisanId);
                 try (ResultSet rs = ps.executeQuery()) {
@@ -213,7 +236,7 @@ public class JdbcArtisanService implements ArtisanService {
                 }
             }
 
-            return new ArtisanStats(incoming, planned, 26 + done, avgRating, reviewCount);
+            return new ArtisanStats(incoming, planned, done, avgRating, reviewCount);
         } catch (SQLException e) {
             throw new ServiceException("Impossible de charger les statistiques de l'artisan.", e);
         }
@@ -273,7 +296,7 @@ public class JdbcArtisanService implements ArtisanService {
         a.setAvailability(calculateAvailability(nextAvail != null ? nextAvail.toLocalDate() : null));
 
         BigDecimal minRate = rs.getBigDecimal("indicative_rate_min");
-        a.setPriceFrom(minRate != null ? minRate : BigDecimal.valueOf(150));
+        a.setPriceFrom(minRate);
 
         // City
         City city = new City();
@@ -310,7 +333,7 @@ public class JdbcArtisanService implements ArtisanService {
     }
 
     private List<Review> loadReviews(Connection conn, String artisanId) throws SQLException {
-        String sql = "SELECT u.full_name, r.rating, r.comment, r.published_on FROM review r JOIN user u ON r.author_id = u.id WHERE r.artisan_id = ? ORDER BY r.published_on DESC LIMIT 5";
+        String sql = "SELECT u.full_name, r.rating, r.comment, r.published_on FROM review r JOIN user u ON r.author_id = u.id WHERE r.artisan_id = ? AND r.comment IS NOT NULL ORDER BY r.published_on DESC LIMIT 5";
         List<Review> reviews = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, artisanId);
@@ -328,7 +351,7 @@ public class JdbcArtisanService implements ArtisanService {
     private Availability calculateAvailability(LocalDate date) {
         if (date == null) return Availability.LATER;
         LocalDate today = LocalDate.now();
-        if (date.isEqual(today)) return Availability.TODAY;
+        if (!date.isAfter(today)) return Availability.TODAY;
         if (date.isEqual(today.plusDays(1))) return Availability.TOMORROW;
         if (!date.isAfter(today.plusDays(7))) return Availability.THIS_WEEK;
         return Availability.LATER;

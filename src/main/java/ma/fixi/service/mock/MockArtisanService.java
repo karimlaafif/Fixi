@@ -25,7 +25,7 @@ public class MockArtisanService implements ArtisanService {
 
     @Override
     public synchronized List<Artisan> search(ArtisanSearchCriteria c) {
-        Stream<Artisan> s = store.artisans.stream();
+        Stream<Artisan> s = store.artisans.stream().filter(a -> store.verification(a).canWork());
         if (c.text() != null && !c.text().isBlank()) {
             String q = normalize(c.text());
             s = s.filter(a -> normalize(a.getDisplayName()).contains(q) || normalize(a.getTrade().getNameFr()).contains(q));
@@ -68,21 +68,35 @@ public class MockArtisanService implements ArtisanService {
     }
 
     @Override
+    public synchronized void updateProfile(String artisanId, ma.fixi.dto.ArtisanProfileForm form) {
+        Artisan a = store.artisan(artisanId);
+        if (a == null) {
+            throw new ma.fixi.service.ServiceException("Ce profil n'existe pas en mode démonstration.");
+        }
+        a.setTrade(form.trade());
+        a.setCity(form.city());
+        a.setYearsOfExperience(form.yearsOfExperience());
+        a.setPriceFrom(form.priceFrom());
+        a.setDescription(form.description());
+        a.setCoveredAreas(form.coveredCities().stream().map(ma.fixi.model.City::getNameFr).toList());
+    }
+
+    @Override
     public synchronized ArtisanStats getStats(String artisanId) {
         Artisan a = store.artisan(artisanId);
         int incoming = store.incoming.getOrDefault(artisanId, List.of()).size();
-        long planned = store.appointments.stream().filter(ap -> ap.getStartsAt().isAfter(LocalDateTime.now())).count();
+        long planned = store.appointmentsOf(artisanId).stream().filter(ap -> ap.getStartsAt().isAfter(LocalDateTime.now())).count();
         long done = store.requests.stream()
                 .filter(r -> r.getAssignedArtisan() != null && r.getAssignedArtisan().getId().equals(artisanId))
                 .filter(r -> r.getStatus() == RequestStatus.VALIDATED || r.getStatus() == RequestStatus.CLOSED)
                 .count();
-        return new ArtisanStats(incoming, (int) planned, 26 + (int) done,
+        return new ArtisanStats(incoming, (int) planned, (int) done,
                 a == null ? 0 : a.getAverageRating(), a == null ? 0 : a.getReviewCount());
     }
 
     @Override
     public synchronized List<Appointment> findUpcomingAppointments(String artisanId, int limit) {
-        return store.appointments.stream()
+        return store.appointmentsOf(artisanId).stream()
                 .filter(ap -> ap.getStartsAt().isAfter(LocalDateTime.now()))
                 .sorted(Comparator.comparing(Appointment::getStartsAt))
                 .limit(limit)

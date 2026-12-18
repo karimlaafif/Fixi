@@ -33,7 +33,6 @@ import ma.fixi.view.component.Ui;
 import ma.fixi.view.operator.OpsAnalytics;
 import ma.fixi.view.operator.OpsAnalytics.CityRow;
 import ma.fixi.view.operator.OpsAnalytics.Kpi;
-import ma.fixi.view.operator.OpsDataset;
 import ma.fixi.view.operator.OpsExporter.Report;
 import ma.fixi.view.operator.OpsFilter;
 import ma.fixi.view.operator.OpsFilterPanel;
@@ -44,7 +43,7 @@ import ma.fixi.view.operator.OpsUi;
 /**
  * Vue d'ensemble du portail opérateur : barre de filtres, 6 indicateurs clés comparés à la période
  * précédente, évolution des demandes, répartition par statut, volume d'affaires, métiers, entonnoir
- * de conversion et performance par ville. Interface seule (données de démonstration).
+ * de conversion et performance par ville. Données lues dans la base à chaque ouverture.
  */
 public class OpsOverviewController implements Page {
 
@@ -113,7 +112,7 @@ public class OpsOverviewController implements Page {
     public void onShow(Route route, Object param) {
         Navigator.setHeader("Bonjour, " + Session.user().getFirstName() + " !",
                 "Pilotage de la plateforme : indicateurs clés et tendances de l'activité");
-        refresh();
+        OpsState.load(scroll, this::refresh);
     }
 
     private void buildToolbar() {
@@ -136,19 +135,11 @@ public class OpsOverviewController implements Page {
             seg.getChildren().add(t);
         }
 
-        List<String> cities = new ArrayList<>();
-        cities.add(null);
-        cities.addAll(OpsDataset.CITIES);
-        cityCombo.getItems().setAll(cities);
         Combos.labels(cityCombo, s -> s, "Toutes les villes");
         cityCombo.setPrefWidth(170);
         cityCombo.setMinWidth(150);
         cityCombo.valueProperty().addListener((o, a, b) -> quickSet(OpsState.filter().getCities(), b));
 
-        List<String> trades = new ArrayList<>();
-        trades.add(null);
-        trades.addAll(OpsDataset.TRADES);
-        tradeCombo.getItems().setAll(trades);
         Combos.labels(tradeCombo, s -> s, "Tous les métiers");
         tradeCombo.setPrefWidth(170);
         tradeCombo.setMinWidth(150);
@@ -165,6 +156,16 @@ public class OpsOverviewController implements Page {
 
         export = OpsUi.exportMenu(toolbar, Report.SUMMARY, Report.CITIES);
         periodSeg = seg;
+    }
+
+    /** Choix « tous » ({@code null}) suivi des noms venant de la base. */
+    private static void fill(ComboBox<String> combo, List<String> names) {
+        if (combo.getItems().size() != names.size() + 1) {
+            List<String> items = new ArrayList<>();
+            items.add(null);
+            items.addAll(names);
+            combo.getItems().setAll(items);
+        }
     }
 
     /** Ville ou métier unique choisi dans la barre rapide (remplace la sélection). */
@@ -192,6 +193,8 @@ public class OpsOverviewController implements Page {
     public void refresh() {
         OpsFilter f = OpsState.filter();
         syncing = true;
+        fill(cityCombo, OpsState.cities());
+        fill(tradeCombo, OpsState.trades());
         periodGroup.getToggles().forEach(t -> t.setSelected(t.getUserData() == f.getPeriod()));
         cityCombo.setValue(f.getCities().size() == 1 ? f.getCities().iterator().next() : null);
         tradeCombo.setValue(f.getTrades().size() == 1 ? f.getTrades().iterator().next() : null);

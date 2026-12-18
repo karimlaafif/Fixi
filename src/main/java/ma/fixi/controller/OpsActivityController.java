@@ -101,7 +101,7 @@ public class OpsActivityController implements Page {
 
     @Override
     public void onShow(Route route, Object param) {
-        refresh();
+        OpsState.load(table, this::refresh);
     }
 
     private void setNarrow(boolean n) {

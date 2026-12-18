@@ -2003,3 +2003,53 @@
     -fx-min-height: 46px;
     -fx-border-color: transparent transparent #f1edf8 transparent;
 }
+
+/* ---------- Agenda, devis, notifications ---------- */
+
+.day-column {
+    -fx-background-color: -fixi-surface-tint;
+    -fx-background-radius: 12px;
+    -fx-padding: 10px;
+    -fx-min-height: 190px;
+}
+
+.day-column.today {
+    -fx-background-color: -fixi-primary-soft;
+}
+
+.day-event {
+    -fx-background-color: -fixi-surface;
+    -fx-background-radius: 8px;
+    -fx-border-color: -fixi-primary-soft-2;
+    -fx-border-radius: 8px;
+    -fx-padding: 8px;
+}
+
+.day-off {
+    -fx-background-color: -fixi-neutral-bg;
+    -fx-background-radius: 8px;
+    -fx-padding: 8px;
+}
+
+.quote-card {
+    -fx-background-color: -fixi-surface-tint;
+    -fx-background-radius: 14px;
+    -fx-border-color: -fixi-border;
+    -fx-border-radius: 14px;
+    -fx-padding: 18px;
+}
+
+.quote-card.best {
+    -fx-border-color: -fixi-primary;
+    -fx-border-width: 1.5px;
+}
+
+.notification-row, .notification-row-unread {
+    -fx-background-color: -fixi-surface-tint;
+    -fx-background-radius: 12px;
+    -fx-padding: 12px 14px;
+}
+
+.notification-row-unread {
+    -fx-background-color: -fixi-primary-soft;
+}

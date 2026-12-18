@@ -64,6 +64,14 @@
                     </FontIcon>
                 </StackPane>
 
+                <StackPane fx:id="bellBox" visible="false" managed="false">
+                    <Button fx:id="bellButton" styleClass="btn-icon" onAction="#onNotifications">
+                        <graphic><FontIcon iconLiteral="fth-bell" iconSize="20" styleClass="icon"/></graphic>
+                    </Button>
+                    <Label fx:id="bellCount" styleClass="badge-count" visible="false" mouseTransparent="true"
+                           StackPane.alignment="TOP_RIGHT"/>
+                </StackPane>
+
                 <MenuButton fx:id="userMenu" styleClass="user-menu" focusTraversable="true">
                     <items>
                         <MenuItem text="Mon profil" onAction="#onProfile">

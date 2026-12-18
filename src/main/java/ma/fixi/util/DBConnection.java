@@ -42,9 +42,15 @@ public final class DBConnection {
         return p;
     }
 
+    /** Adresse de la base ; la propriété {@code fixi.db.url} ou la variable {@code FIXI_DB_URL} la remplace (tests). */
+    public static String url() {
+        String override = System.getProperty("fixi.db.url", System.getenv("FIXI_DB_URL"));
+        return override == null || override.isBlank() ? CONFIG.getProperty("db.url") : override;
+    }
+
     public static Connection getConnection() throws SQLException {
         return DriverManager.getConnection(
-                CONFIG.getProperty("db.url"),
+                url(),
                 CONFIG.getProperty("db.user"),
                 CONFIG.getProperty("db.password"));
     }

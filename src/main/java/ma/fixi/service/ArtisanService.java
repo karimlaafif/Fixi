@@ -23,6 +23,9 @@ public interface ArtisanService {
     /** Les artisans les mieux notés, pour l'accueil client. */
     List<Artisan> findTopRated(int limit);
 
+    /** L'artisan met à jour sa fiche : métier, ville, zones, tarif et présentation. */
+    void updateProfile(String artisanId, ma.fixi.dto.ArtisanProfileForm form);
+
     /** Chiffres du tableau de bord de l'artisan. */
     ArtisanStats getStats(String artisanId);
 

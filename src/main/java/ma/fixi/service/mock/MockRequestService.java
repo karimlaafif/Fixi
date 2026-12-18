@@ -54,6 +54,9 @@ public class MockRequestService implements RequestService {
         }
         r.setAttachmentNames(names);
         store.requests.add(r);
+        store.artisans.stream().filter(a -> form.targetArtisanId() != null ? a.getId().equals(form.targetArtisanId())
+                        : a.getTrade().equals(form.trade()) && store.verification(a).canWork())
+                .forEach(a -> store.incoming.computeIfAbsent(a.getId(), k -> new ArrayList<>()).add(r));
         return r;
     }
 
@@ -63,6 +66,8 @@ public class MockRequestService implements RequestService {
         if (!r.getStatus().canBeCancelledByClient()) {
             throw new ServiceException("Cette demande ne peut plus être annulée : les travaux ont commencé.");
         }
+        store.appointments.removeIf(a -> requestId.equals(a.getRequestId()));
+        store.incoming.values().forEach(list -> list.remove(r));
         r.setStatus(RequestStatus.CANCELLED);
         return r;
     }
@@ -87,6 +92,25 @@ public class MockRequestService implements RequestService {
             throw new ServiceException("L'artisan n'a pas encore déclaré les travaux terminés.");
         }
         r.setStatus(RequestStatus.VALIDATED);
+        return r;
+    }
+
+    @Override
+    public synchronized ServiceRequest review(String clientId, String requestId, int rating, String comment) {
+        ServiceRequest r = find(requestId);
+        if (rating < 1 || rating > 5) {
+            throw new ServiceException("Choisissez une note de 1 à 5 étoiles.");
+        }
+        if (!r.getClientId().equals(clientId) || r.getStatus() != RequestStatus.VALIDATED || r.getAssignedArtisan() == null) {
+            throw new ServiceException("Un avis n'est possible qu'après la validation des travaux.");
+        }
+        ma.fixi.model.Artisan a = r.getAssignedArtisan();
+        a.setAverageRating((a.getAverageRating() * a.getReviewCount() + rating) / (a.getReviewCount() + 1));
+        a.setReviewCount(a.getReviewCount() + 1);
+        List<ma.fixi.model.Review> reviews = new ArrayList<>(a.getReviews());
+        reviews.add(0, new ma.fixi.model.Review(r.getClientName(), rating, comment, LocalDate.now()));
+        a.setReviews(reviews);
+        r.setStatus(RequestStatus.CLOSED);
         return r;
     }
 

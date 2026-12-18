@@ -69,17 +69,25 @@ final class IncomingRequests {
             grid.add(Ui.label(facts[i][0], "kv-key"), 0, i);
             grid.add(Ui.label(facts[i][1], "kv-value"), 1, i);
         }
-        Label note = Ui.label("La création de devis détaillés arrive dans la prochaine itération.", "text-subtle");
-        note.setWrapText(true);
         VBox content = new VBox(14, Ui.label(r.getReference() + " · " + r.getTrade().getNameFr(), "text-muted"),
-                description, grid, note);
+                description, grid);
+        if (!r.getAttachmentNames().isEmpty()) {
+            VBox photos = new VBox(8, Ui.label("Photos", "section-title"));
+            content.getChildren().add(photos);
+            Async.run(() -> Services.quotes().findDetails(r.getId()),
+                    d -> photos.getChildren().add(Actions.attachments(anchor, d.attachments())),
+                    e -> Toast.error(anchor, Async.userMessage(e)));
+        }
 
         Button decline = Ui.button("Décliner", "btn-danger-outline", null);
         Button close = Ui.button("Fermer", "btn-secondary", null);
         Button quote = Ui.button("Proposer un devis", "btn-primary", "fth-file-plus");
-        quote.setDisable(true);
         Dialogs.Handle h = Dialogs.show(anchor, r.getTitle(), content, List.of(decline, close, quote));
         close.setOnAction(e -> h.close());
+        quote.setOnAction(e -> {
+            h.close();
+            QuoteDialogs.edit(anchor, r, null, onChanged);
+        });
         decline.setOnAction(e -> {
             h.close();
             Dialogs.confirm(anchor, "Décliner cette demande ?", "Elle disparaîtra de votre liste et le client "

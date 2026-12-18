@@ -182,6 +182,10 @@ public class MessagesController implements Page {
                     m.getAttachmentName().toLowerCase(Locale.ROOT).endsWith(".pdf") ? "fth-file-text" : "fth-paperclip", 18));
             file.setGraphicTextGap(10);
             file.getStyleClass().addAll("attachment", "semibold");
+            if (m.getAttachmentPath() != null) {
+                file.setStyle("-fx-cursor: hand;");
+                file.setOnMouseClicked(e -> Actions.openFile(messagesBox, m.getAttachmentPath()));
+            }
             content.getChildren().add(file);
         }
         String time = Formats.time(m.getSentAt()) + (mine && m.getReadAt() != null ? "  ·  Lu" : "");
@@ -214,17 +218,19 @@ public class MessagesController implements Page {
         chooser.setTitle("Joindre un fichier");
         File f = chooser.showOpenDialog(Navigator.stage());
         if (f != null) {
-            send(messageField.getText(), f.getName());
+            send(messageField.getText(), f);
         }
     }
 
-    private void send(String body, String attachment) {
+    private void send(String body, File attachment) {
         if (current == null || ((body == null || body.isBlank()) && attachment == null)) {
             return;
         }
         String conversationId = current.getId();
         messageField.clear();
-        Async.run(() -> Services.messages().send(conversationId, userId, body, attachment),
+        Async.run(() -> attachment == null
+                        ? Services.messages().send(conversationId, userId, body, null)
+                        : Services.messages().sendFile(conversationId, userId, body, attachment),
                 sent -> loadConversations(conversationId),
                 e -> {
                     messageField.setText(body);

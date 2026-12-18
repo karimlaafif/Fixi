@@ -6,7 +6,8 @@
 <!-- Toutes les demandes reçues par l'artisan. Contrôleur : ma.fixi.controller.ArtisanRequestsController -->
 <ScrollPane xmlns="http://javafx.com/javafx/21" xmlns:fx="http://javafx.com/fxml/1"
             fx:controller="ma.fixi.controller.ArtisanRequestsController" fitToWidth="true" hbarPolicy="NEVER">
-    <VBox styleClass="page-content">
+    <VBox styleClass="page-content" spacing="20">
         <VBox fx:id="listBox" styleClass="card" spacing="10" maxWidth="980"/>
+        <VBox fx:id="quotesBox" styleClass="card" spacing="10" maxWidth="980"/>
     </VBox>
 </ScrollPane>

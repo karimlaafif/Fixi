@@ -55,6 +55,13 @@ public class MockMessageService implements MessageService {
     }
 
     @Override
+    public synchronized Message sendFile(String conversationId, String senderId, String body, java.io.File file) {
+        Message m = send(conversationId, senderId, body, file.getName());
+        m.setAttachmentPath(file.toPath());
+        return m;
+    }
+
+    @Override
     public synchronized Conversation openWithArtisan(String clientId, String artisanId) {
         ConversationRecord record = store.conversations.stream()
                 .filter(c -> c.clientId().equals(clientId) && c.artisanId().equals(artisanId))

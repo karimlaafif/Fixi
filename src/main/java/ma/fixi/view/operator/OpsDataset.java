@@ -12,7 +12,7 @@ import ma.fixi.model.RequestStatus;
 import ma.fixi.model.Urgency;
 
 /**
- * Jeu de données de démonstration du portail opérateur (interface seule, aucun appel serveur).
+ * Jeu de données de démonstration du portail opérateur (mode démonstration uniquement).
  *
  * <p>Les lignes sont générées avec une graine fixe : les mêmes chiffres s'affichent à chaque lancement
  * pour une même date de référence. Les volumes suivent une tendance de croissance, une baisse le

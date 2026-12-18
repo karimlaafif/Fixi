@@ -5,7 +5,7 @@ public enum Role {
     CLIENT("Client"),
     ARTISAN("Artisan"),
     ADMINISTRATOR("Administrateur"),
-    /** Pilotage de la plateforme : indicateurs, analyses et exports (portail opérateur, interface seule). */
+    /** Pilotage de la plateforme : indicateurs, analyses et exports (portail opérateur). */
     OPERATOR("Opérateur"),
     SUPPORT("Support");
 
